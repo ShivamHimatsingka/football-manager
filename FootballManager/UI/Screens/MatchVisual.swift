@@ -331,7 +331,7 @@ struct MatchPitch3D: NSViewRepresentable {
         v.scene = scene; v.delegate = st; v.isPlaying = true; v.rendersContinuously = true; v.preferredFramesPerSecond = 60
         v.antialiasingMode = .multisampling4X; v.backgroundColor = NSColor(calibratedRed: 0.02, green: 0.03, blue: 0.06, alpha: 1)
         scene.background.contents = Self.skyTexture()
-        scene.lightingEnvironment.contents = Self.envTexture(); scene.lightingEnvironment.intensity = 1.3
+        if let hdr = PhotoMaterials.hdriURL { scene.lightingEnvironment.contents = hdr; scene.lightingEnvironment.intensity = 1.1 } else { scene.lightingEnvironment.contents = Self.envTexture(); scene.lightingEnvironment.intensity = 1.3 }
         scene.fogColor = NSColor(calibratedRed: 0.03, green: 0.05, blue: 0.1, alpha: 1); scene.fogStartDistance = 120; scene.fogEndDistance = 360
         Self.buildPitch(scene); Self.buildStadium(scene, match: match); st.crowdStrips = match.crowdStrips
         let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = 1700; sun.light?.color = NSColor(calibratedRed: 1, green: 0.97, blue: 0.9, alpha: 1)
@@ -565,8 +565,10 @@ struct MatchPitch3D: NSViewRepresentable {
         let gn = SCNNode(geometry: g); gn.eulerAngles.x = -.pi / 2; gn.position.y = -0.03; scene.rootNode.addChildNode(gn)
         let pitch = SCNPlane(width: L + 10, height: W + 10)
         let m = mat(pitchTexture(), rough: 0.88); m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 16
-        m.multiply.contents = grassDetail(); m.multiply.wrapS = .repeat; m.multiply.wrapT = .repeat; m.multiply.contentsTransform = SCNMatrix4MakeScale(46, 30, 1); m.multiply.mipFilter = .linear; m.multiply.maxAnisotropy = 16
-        m.normal.contents = grassDetail(); m.normal.wrapS = .repeat; m.normal.wrapT = .repeat; m.normal.contentsTransform = SCNMatrix4MakeScale(46, 30, 1); m.normal.intensity = 0.7
+        let real = PhotoMaterials.load()
+        m.multiply.contents = real?.detail ?? grassDetail(); m.multiply.wrapS = .repeat; m.multiply.wrapT = .repeat; m.multiply.contentsTransform = SCNMatrix4MakeScale(34, 22, 1); m.multiply.mipFilter = .linear; m.multiply.maxAnisotropy = 16
+        m.normal.contents = real?.normal ?? grassDetail(); m.normal.wrapS = .repeat; m.normal.wrapT = .repeat; m.normal.contentsTransform = SCNMatrix4MakeScale(34, 22, 1); m.normal.intensity = real == nil ? 0.7 : 1.4
+        if let r = real?.rough { m.roughness.contents = r; m.roughness.wrapS = .repeat; m.roughness.wrapT = .repeat; m.roughness.contentsTransform = SCNMatrix4MakeScale(34, 22, 1) }
         pitch.firstMaterial = m
         let pn = SCNNode(geometry: pitch); pn.eulerAngles.x = -.pi / 2; scene.rootNode.addChildNode(pn)
         for sx in [-1.0, 1.0] {
@@ -606,7 +608,7 @@ struct MatchPitch3D: NSViewRepresentable {
         for sx: CGFloat in [-1, 1] { let sideP = SCNBox(width: 0.05, height: 1.6, length: 1.7, chamferRadius: 0); sideP.firstMaterial = glass; let n = SCNNode(geometry: sideP); n.position = SCNVector3(centerX + sx * 5.8, 1.6, z - 0.0); scene.rootNode.addChildNode(n) }
         let roof = SCNBox(width: 12, height: 0.1, length: 2.3, chamferRadius: 0.02); roof.firstMaterial = dark
         let rn = SCNNode(geometry: roof); rn.position = SCNVector3(centerX, 2.5, z - 0.1); rn.eulerAngles.x = 0.06; scene.rootNode.addChildNode(rn)
-        let sign = SCNBox(width: 6, height: 0.35, length: 0.06, chamferRadius: 0); let sm = SCNMaterial(); sm.diffuse.contents = ns(club.colorB); sm.emission.contents = ns(club.colorB); sm.emission.intensity = 0.6; sm.lightingModel = .constant; sign.firstMaterial = sm
+        let sign = SCNBox(width: 6, height: 0.35, length: 0.06, chamferRadius: 0); let sm = SCNMaterial(); let st = adTexture(club.name.uppercased(), a: ns(club.colorA), b: ns(club.colorB)); sm.diffuse.contents = st; sm.emission.contents = st; sm.emission.intensity = 0.8; sm.lightingModel = .constant; sign.firstMaterial = sm
         let sg = SCNNode(geometry: sign); sg.position = SCNVector3(centerX, 2.3, z + 1.05); scene.rootNode.addChildNode(sg)
     }
 
@@ -921,5 +923,24 @@ struct MatchVisualPanel: View {
                 Button { expanded.toggle() } label: { Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.help(expanded ? "Shrink" : "Expand")
             }.padding(8)
         }
+    }
+}
+
+
+/// Real photographic (CC0, Poly Haven) pitch detail and night HDRI, if downloaded by tools/fetch_assets.py.
+enum PhotoMaterials {
+    static var dir: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("FootballManager/Models", isDirectory: true) }
+    static var hdriURL: URL? { let u = dir.appendingPathComponent("stadium.hdr"); return FileManager.default.fileExists(atPath: u.path) ? u : nil }
+    static func load() -> (detail: NSImage, normal: NSImage, rough: NSImage?)? {
+        guard let d = NSImage(contentsOf: dir.appendingPathComponent("pitch_diffuse.jpg")), let n = NSImage(contentsOf: dir.appendingPathComponent("pitch_normal.jpg")) else { return nil }
+        // keep only the photo's luminance detail (our own stripes provide the pitch colour) and lift it so it multiplies as a gentle variation
+        let size = d.size
+        let gray = NSImage(size: size, flipped: false) { r in
+            NSColor(calibratedWhite: 0.78, alpha: 1).setFill(); r.fill()
+            d.draw(in: r, from: .zero, operation: .luminosity, fraction: 1)
+            NSColor(calibratedWhite: 1, alpha: 0.22).setFill(); r.fill(using: .plusLighter)
+            return true
+        }
+        return (gray, n, NSImage(contentsOf: dir.appendingPathComponent("pitch_rough.jpg")))
     }
 }

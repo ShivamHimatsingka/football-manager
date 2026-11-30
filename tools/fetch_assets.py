@@ -37,6 +37,16 @@ if not os.path.exists(av):
     else: print("could not download avatar.glb; the game will use the built-in procedural players")
 else: print("avatar.glb present")
 
+# ---- photographic pitch detail + night HDRI (CC0, Poly Haven)
+for name, url in [("pitch_diffuse.jpg", "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_diff_1k.jpg"),
+                  ("pitch_normal.jpg", "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_nor_gl_1k.jpg"),
+                  ("pitch_rough.jpg", "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_rough_1k.jpg"),
+                  ("stadium.hdr", "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/moonlit_golf_1k.hdr")]:
+    out = os.path.join(models, name)
+    if not os.path.exists(out):
+        g = get(url, binary=True)
+        if g and len(g) > 50000: open(out, "wb").write(g); print(name, "downloaded (CC0, polyhaven.com)")
+
 # ---- player photos
 photos = os.path.join(BASE, "Photos"); os.makedirs(photos, exist_ok=True)
 todo = [p for p in data["players"] if p.get("img")]
