@@ -118,6 +118,7 @@ enum MatchService {
     static func attendance(_ w: World, fixture f: Fixture) -> Int {
         let h = w.club(f.home), a = w.club(f.away)
         var d = Double(h.avgAttendance) * (1 + Double(a.reputation - 55) * 0.004) * (0.9 + h.fanSatisfaction / 100 * 0.2)
+        d *= Decisions.priceDemandFactor(h)
         if f.isFriendly { d *= 0.55 }
         return clamp(Int(d), 500, h.capacity)
     }

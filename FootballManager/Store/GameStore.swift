@@ -136,22 +136,23 @@ final class GameStore: ObservableObject {
             mutate { w in
                 let uid = w.userClubId
                 let r = f.result(for: uid) == "-" ? (f.home == uid ? (lm.engine.hg > lm.engine.ag ? "W" : (lm.engine.hg == lm.engine.ag ? "D" : "L")) : (lm.engine.ag > lm.engine.hg ? "W" : (lm.engine.hg == lm.engine.ag ? "D" : "L"))) : f.result(for: uid)
-                var morale = 0.0, board = 0.0, fans = 0.0
-                switch c {
-                case .praise: morale = r == "L" ? -1 : 3; fans = r == "W" ? 1 : 0
-                case .criticise: morale = r == "L" ? -3 : -2; board = r == "L" ? 0.6 : -0.3
-                case .opposition: morale = 0.5; board = 0.3; fans = r == "L" ? 0.5 : 0
-                case .blame: morale = 2; board = -0.3; fans = 0.4
-                }
-                for pid in w.players.dict.keys where w.players[pid]!.clubId == uid { w.players[pid]!.morale = clamp(w.players[pid]!.morale + morale, 5, 100) }
-                w.clubs[uid]!.board.confidence = clamp(w.clubs[uid]!.board.confidence + board, 0, 100)
-                w.clubs[uid]!.board.fanMood = clamp(w.clubs[uid]!.board.fanMood + fans, 0, 100)
+                let margin = f.home == uid ? lm.engine.hg - lm.engine.ag : lm.engine.ag - lm.engine.hg
+                Decisions.press(&w, choice: c, margin: margin, won: r == "W", lost: r == "L")
             }
         }
         liveMatch = nil
         mutate { _ = GameEngine.finishDay(&$0) }
         if w.phase == .dismissed { selection = .home }
         maybeAutosave()
+    }
+    /// Apply a tactics change and charge the familiarity cost it deserves.
+    func tac(_ f: (inout World) -> Void) {
+        guard world != nil else { return }
+        let uid = w.userClubId
+        let old = w.club(uid).tactics
+        f(&world!)
+        let new = w.club(uid).tactics
+        if old != new { mutate { Decisions.tacticsChanged(&$0, old: old, new: new) } }
     }
     func quickSim(_ fixtureId: Int) {
         prepareMatch(fixtureId)

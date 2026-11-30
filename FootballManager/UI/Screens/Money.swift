@@ -206,8 +206,8 @@ struct ClubView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { StatTile(title: "Reputation", value: "\(c.reputation)"); StatTile(title: "Fanbase", value: Fmt.grouped(c.fanbase)); StatTile(title: "Avg attendance", value: Fmt.grouped(c.avgAttendance)) }
                             HStack { StatTile(title: "Stadium", value: c.stadiumName, sub: "\(Fmt.grouped(c.capacity)) seats"); StatTile(title: "Season tickets", value: Fmt.grouped(c.seasonTicketHolders)); StatTile(title: "Philosophy", value: c.style.rawValue) }
-                            HStack { Text("Ticket price"); Stepper("\(Fmt.money(c.ticketPrice))", value: Binding(get: { c.ticketPrice }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.ticketPrice = v; $0.clubs[$0.userClubId]!.avgAttendance = Int(Double($0.clubs[$0.userClubId]!.avgAttendance) * (v > c.ticketPrice ? 0.985 : 1.012)) } }), in: 5...120, step: 1) }
-                            Text("Higher prices raise gate income per fan but cut demand.").font(.caption).foregroundStyle(.secondary)
+                            HStack { Text("Ticket price"); Stepper("\(Fmt.money(c.ticketPrice))", value: Binding(get: { c.ticketPrice }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.ticketPrice = v } }), in: 5...120, step: 1) }
+                            Text("Market price for a club of your standing ≈ \(Fmt.money(Int(Decisions.referencePrice(c)))). Above it, demand and fan mood fall; below it, the ground fills and fans are happier.").font(.caption).foregroundStyle(.secondary)
                             Text("Honours: " + (c.honours.isEmpty ? "none yet this era (\(c.titles) historic titles)" : c.honours.map { "\(Fmt.season($0.season)) \($0.title)" }.joined(separator: ", "))).font(.caption)
                         }
                     }

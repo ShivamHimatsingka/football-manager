@@ -62,7 +62,7 @@ struct SquadView: View {
         }.padding(14)
         .sheet(item: Binding(get: { renew.map { IntID(id: $0) } }, set: { renew = $0?.id })) { x in RenewalSheet(playerId: x.id).environmentObject(store) }
         .confirmationDialog("Release this player?", isPresented: $confirmRelease) {
-            Button("Release (pay settlement)", role: .destructive) { if let s = selected { store.mutate { Development.release(&$0, s, pay: true) }; selected = nil } }
+            Button("Release (pay settlement)", role: .destructive) { if let s = selected { store.mutate { if let pl = $0.players[s] { Decisions.departure(&$0, player: pl, club: pl.clubId, sold: false) }; Development.release(&$0, s, pay: true) }; selected = nil } }
         } message: { if let s = selected, let p = w.players[s] { Text("Contract settlement: \(Fmt.money(Economy.releaseCost(p, date: w.date))). This cannot be undone.") } }
     }
 
@@ -71,10 +71,10 @@ struct SquadView: View {
             HStack(spacing: 8) {
                 Text(p.name).font(.headline)
                 Button("Profile") { store.openPlayerId = s }
-                Menu("Move to") { ForEach(SquadLevel.allCases) { l in Button(l.rawValue) { store.mutate { $0.players[s]!.level = l; Development.removeFromLineups(&$0, p.clubId, s) } } } }
-                Menu("Role") { ForEach(SquadRole.allCases) { r in Button(r.rawValue) { store.mutate { $0.players[s]!.role = r; $0.players[s]!.unhappy = false } } } }
-                Button(p.transferListed ? "Remove from transfer list" : "Transfer list") { store.mutate { $0.players[s]!.transferListed.toggle() } }
-                Button(p.loanListed ? "Remove from loan list" : "Loan list") { store.mutate { $0.players[s]!.loanListed.toggle() } }
+                Menu("Move to") { ForEach(SquadLevel.allCases) { l in Button(l.rawValue) { store.mutate { Decisions.setLevel(&$0, s, l) } } } }
+                Menu("Role") { ForEach(SquadRole.allCases) { r in Button(r.rawValue) { store.mutate { Decisions.setRole(&$0, s, r) } } } }
+                Button(p.transferListed ? "Remove from transfer list" : "Transfer list") { store.mutate { Decisions.setListing(&$0, s, transfer: !p.transferListed, loan: nil) } }
+                Button(p.loanListed ? "Remove from loan list" : "Loan list") { store.mutate { Decisions.setListing(&$0, s, transfer: nil, loan: !p.loanListed) } }
                 Button("Contract") { renew = s }
                 Button("Release", role: .destructive) { confirmRelease = true }
                 Spacer()
@@ -190,7 +190,7 @@ struct TacticsEditor: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Picker("Formation", selection: Binding(get: { c.tactics.formation }, set: { f in store.mutate { $0.clubs[$0.userClubId]!.tactics.setFormation(f); AIManager.autoPickLineup(&$0, clubId: $0.userClubId) } })) {
+                    Picker("Formation", selection: Binding(get: { c.tactics.formation }, set: { f in store.tac { $0.clubs[$0.userClubId]!.tactics.setFormation(f); AIManager.autoPickLineup(&$0, clubId: $0.userClubId) } })) {
                         ForEach(FormationKind.allCases) { Text($0.rawValue).tag($0) }
                     }.frame(width: 200)
                     Button("Auto-pick XI") { store.mutate { AIManager.autoPickLineup(&$0, clubId: $0.userClubId) } }
@@ -203,21 +203,21 @@ struct TacticsEditor: View {
             ScrollView {
                 VStack(spacing: 12) {
                     Panel(title: "Style presets") {
-                        HStack { ForEach(PlayStyle.allCases) { s in Button(s.rawValue) { store.mutate { $0.clubs[$0.userClubId]!.tactics.applyStyle(s) } }.controlSize(.small) } }
+                        HStack { ForEach(PlayStyle.allCases) { s in Button(s.rawValue) { store.tac { $0.clubs[$0.userClubId]!.tactics.applyStyle(s) } }.controlSize(.small) } }
                     }
                     Panel(title: "Team instructions") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Picker("Mentality", selection: Binding(get: { c.tactics.mentality }, set: { m in store.mutate { $0.clubs[$0.userClubId]!.tactics.mentality = m } })) { ForEach(Mentality.allCases) { Text($0.label).tag($0) } }
-                            Picker("Passing", selection: Binding(get: { c.tactics.passing }, set: { m in store.mutate { $0.clubs[$0.userClubId]!.tactics.passing = m } })) { ForEach(PassingStyle.allCases) { Text($0.label).tag($0) } }
-                            slider("Defensive line", c.tactics.defensiveLine) { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.defensiveLine = v } }
-                            slider("Pressing intensity", c.tactics.pressing) { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.pressing = v } }
-                            slider("Passing tempo", c.tactics.tempo) { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.tempo = v } }
-                            slider("Width", c.tactics.width) { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.width = v } }
-                            Toggle("Counter-attacking", isOn: Binding(get: { c.tactics.counterAttack }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.counterAttack = v } }))
-                            Toggle("Possession-based play", isOn: Binding(get: { c.tactics.possessionPlay }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.possessionPlay = v } }))
-                            Toggle("Direct football", isOn: Binding(get: { c.tactics.directFootball }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.directFootball = v } }))
-                            Toggle("High pressing", isOn: Binding(get: { c.tactics.highPress }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.highPress = v } }))
-                            Toggle("Low block", isOn: Binding(get: { c.tactics.lowBlock }, set: { v in store.mutate { $0.clubs[$0.userClubId]!.tactics.lowBlock = v } }))
+                            Picker("Mentality", selection: Binding(get: { c.tactics.mentality }, set: { m in store.tac { $0.clubs[$0.userClubId]!.tactics.mentality = m } })) { ForEach(Mentality.allCases) { Text($0.label).tag($0) } }
+                            Picker("Passing", selection: Binding(get: { c.tactics.passing }, set: { m in store.tac { $0.clubs[$0.userClubId]!.tactics.passing = m } })) { ForEach(PassingStyle.allCases) { Text($0.label).tag($0) } }
+                            slider("Defensive line", c.tactics.defensiveLine) { v in store.tac { $0.clubs[$0.userClubId]!.tactics.defensiveLine = v } }
+                            slider("Pressing intensity", c.tactics.pressing) { v in store.tac { $0.clubs[$0.userClubId]!.tactics.pressing = v } }
+                            slider("Passing tempo", c.tactics.tempo) { v in store.tac { $0.clubs[$0.userClubId]!.tactics.tempo = v } }
+                            slider("Width", c.tactics.width) { v in store.tac { $0.clubs[$0.userClubId]!.tactics.width = v } }
+                            Toggle("Counter-attacking", isOn: Binding(get: { c.tactics.counterAttack }, set: { v in store.tac { $0.clubs[$0.userClubId]!.tactics.counterAttack = v } }))
+                            Toggle("Possession-based play", isOn: Binding(get: { c.tactics.possessionPlay }, set: { v in store.tac { $0.clubs[$0.userClubId]!.tactics.possessionPlay = v } }))
+                            Toggle("Direct football", isOn: Binding(get: { c.tactics.directFootball }, set: { v in store.tac { $0.clubs[$0.userClubId]!.tactics.directFootball = v } }))
+                            Toggle("High pressing", isOn: Binding(get: { c.tactics.highPress }, set: { v in store.tac { $0.clubs[$0.userClubId]!.tactics.highPress = v } }))
+                            Toggle("Low block", isOn: Binding(get: { c.tactics.lowBlock }, set: { v in store.tac { $0.clubs[$0.userClubId]!.tactics.lowBlock = v } }))
                         }
                     }
                     Panel(title: "Squad (drag to pitch)") {
@@ -289,7 +289,7 @@ struct TacticsEditor: View {
             store.mutate { place(&$0, id, in: i) }; return true
         }, isTargeted: { hoverSlot = $0 ? i : (hoverSlot == i ? nil : hoverSlot) })
         .contextMenu {
-            Menu("Change role") { ForEach(Position.allCases) { pos in Button(pos.fullName) { store.mutate { $0.clubs[$0.userClubId]!.tactics.slots[i].pos = pos; $0.clubs[$0.userClubId]!.tactics.formation = .custom } } } }
+            Menu("Change role") { ForEach(Position.allCases) { pos in Button(pos.fullName) { store.tac { $0.clubs[$0.userClubId]!.tactics.slots[i].pos = pos; $0.clubs[$0.userClubId]!.tactics.formation = .custom } } } }
             if let p { Menu("Instruction") { ForEach(PlayerInstruction.allCases) { ins in Button(ins.rawValue) { store.mutate { $0.players[p.id]!.instruction = ins } } } }
                 Button("Remove from XI") { store.mutate { $0.clubs[$0.userClubId]!.lineup[i] = -1 } } }
         }

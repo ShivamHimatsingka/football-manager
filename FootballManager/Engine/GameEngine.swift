@@ -243,6 +243,7 @@ enum GameEngine {
 
     static func monthly(_ w: inout World) {
         Fin.monthly(&w)
+        Decisions.monthlyFanPriceEffect(&w)
         SponsorEngine.monthly(&w)
         Development.monthly(&w)
         BoardEngine.aiMonthly(&w)

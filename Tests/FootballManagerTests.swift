@@ -208,3 +208,47 @@ final class RealWorldLongTests: XCTestCase {
         print("REAL 3 SEASONS OK, history:", w.history.map { "\($0.season): \(w.clubName($0.champion1))" })
     }
 }
+
+@MainActor
+final class DecisionImpactTests: XCTestCase {
+    func world() -> World {
+        var w = RealWorld.newWorld(careerName: "d", managerName: "t", difficulty: .normal, seed: 12)!
+        WorldGenerator.startCareer(&w, clubId: 5); return w
+    }
+    func testDemotionScalesWithStanding() {
+        var w = world(); let squad = w.squad(of: w.userClubId).filter { $0.level == .first }
+        let star = squad.first!, fringe = squad.last!
+        for id in [star.id, fringe.id] { w.players[id]!.role = .keyPlayer; w.players[id]!.morale = 80; w.players[id]!.personality = .determined }
+        Decisions.setRole(&w, star.id, .backup); Decisions.setRole(&w, fringe.id, .backup)
+        let dStar = 80 - w.players[star.id]!.morale, dFringe = 80 - w.players[fringe.id]!.morale
+        XCTAssertGreaterThan(dStar, dFringe, "demoting the best player hurts more")
+        XCTAssertGreaterThan(dFringe, 0)
+    }
+    func testTacticsChangeCostScales() {
+        var w = world(); let uid = w.userClubId
+        let base = w.club(uid).tactics
+        var small = base; small.pressing = min(5, base.pressing + 1)
+        var big = base; big.setFormation(base.formation == .f352 ? .f442 : .f352); big.mentality = .ultraAttacking; big.highPress = true
+        w.clubs[uid]!.chemistry = 80; Decisions.tacticsChanged(&w, old: base, new: small); let c1 = 80 - w.club(uid).chemistry
+        w.clubs[uid]!.chemistry = 80; Decisions.tacticsChanged(&w, old: base, new: big); let c2 = 80 - w.club(uid).chemistry
+        XCTAssertGreaterThan(c2, c1 * 3); XCTAssertGreaterThan(c1, 0)
+    }
+    func testTicketPriceAffectsAttendance() {
+        var w = world(); let uid = w.userClubId
+        let f = Fixture(id: 99991, season: 2026, division: 1, round: 1, date: w.date, home: uid, away: 0)
+        let normal = MatchService.attendance(w, fixture: f)
+        w.clubs[uid]!.ticketPrice *= 2
+        let pricey = MatchService.attendance(w, fixture: f)
+        XCTAssertLessThan(pricey, normal)
+    }
+    func testSellingStarHurtsMoraleMoreThanFringe() {
+        var a = world(), b = world(); let uid = a.userClubId
+        let sq = a.squad(of: uid).filter { $0.level == .first }
+        for w in [0, 1] { _ = w }
+        for id in a.players.dict.keys where a.players[id]!.clubId == uid { a.players[id]!.morale = 70; b.players[id]!.morale = 70 }
+        Decisions.departure(&a, player: sq.first!, club: uid, sold: true)
+        Decisions.departure(&b, player: sq.last!, club: uid, sold: true)
+        let other = sq[sq.count / 2].id
+        XCTAssertLessThan(a.players[other]!.morale, b.players[other]!.morale)
+    }
+}

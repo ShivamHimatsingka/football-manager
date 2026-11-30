@@ -129,6 +129,7 @@ enum TransferEngine {
             w.players[ex.id] = ex
             Development.removeFromLineups(&w, buyer, ex.id)
         }
+        if seller == w.userClubId { Decisions.departure(&w, player: p, club: seller, sold: true) }
         Development.removeFromLineups(&w, seller, p.id)
         p.clubId = buyer
         p.joinedClub = w.date
