@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Download player photos (Wikimedia Commons) and club crests (Wikipedia) for the real-clubs mode.
+Run once after installing:  python3 tools/fetch_assets.py
+Files go to ~/Library/Application Support/FootballManager/{Photos,Logos}. Re-running skips what already exists.
+Photos are freely licensed (see each file's Commons page); crests are club trademarks, used here for private, non-commercial use."""
+import json, os, re, sys, time, urllib.parse, urllib.request
+
+UA = "FootballManagerAssets/0.0.5 (personal project)"
+BASE = os.path.expanduser("~/Library/Application Support/FootballManager")
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FootballManager", "Resources", "real_world.json")
+if not os.path.exists(DATA):
+    DATA = "/Applications/FootballManager.app/Contents/Resources/real_world.json"
+data = json.load(open(DATA))
+
+def get(url, binary=False, tries=4):
+    for t in range(tries):
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=40).read()
+            return r if binary else json.loads(r)
+        except Exception:
+            time.sleep(2 * (t + 1))
+    return None
+
+# ---- player photos
+photos = os.path.join(BASE, "Photos"); os.makedirs(photos, exist_ok=True)
+todo = [p for p in data["players"] if p.get("img")]
+ok = 0
+for i, p in enumerate(todo):
+    out = os.path.join(photos, p["name"].replace("/", "-") + ".jpg")
+    if os.path.exists(out): ok += 1; continue
+    img = get(p["img"] + "?width=240", binary=True)
+    if img and len(img) > 500: open(out, "wb").write(img); ok += 1
+    time.sleep(0.4)
+    if i % 50 == 0: print(f"photos {i}/{len(todo)}", flush=True)
+print(f"{ok}/{len(todo)} player photos available")
+
+# ---- club crests (infobox image from each club's Wikipedia page)
+logos = os.path.join(BASE, "Logos"); os.makedirs(logos, exist_ok=True)
+api = lambda **k: "https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({**k, "format": "json"})
+got = 0
+for c in data["clubs"]:
+    out = os.path.join(logos, c["name"] + ".png")
+    if os.path.exists(out): got += 1; continue
+    title = c["name"] if c["name"].endswith(("City", "Town", "Rovers", "United", "Albion", "Wanderers", "Athletic", "Forest", "Hotspur", "Palace", "Villa", "Rangers", "County")) is False else c["name"]
+    time.sleep(1.2)
+    d = None
+    for t in (c["name"] + " F.C.", c["name"] + " A.F.C.", c["name"]):
+        d = get(api(action="parse", page=t, prop="wikitext", section=0, redirects=1))
+        if d and "parse" in d: break
+    wt = (d or {}).get("parse", {}).get("wikitext", {}).get("*", "")
+    m = re.search(r"\|\s*(?:image|logo|crest|clubbadge)\s*=\s*\[?\[?(?:File:|Image:)?([^\n|\]]+\.(?:svg|png|jpg|jpeg|gif))", wt, re.I)
+    if not m: continue
+    info = get(api(action="query", titles="File:" + m.group(1).strip(), prop="imageinfo", iiprop="url", iiurlwidth=300))
+    pg = list((info or {}).get("query", {}).get("pages", {}).values())
+    if pg and "imageinfo" in pg[0]:
+        u = pg[0]["imageinfo"][0].get("thumburl") or pg[0]["imageinfo"][0]["url"]
+        img = get(u, binary=True)
+        if img and len(img) > 500: open(out, "wb").write(img); got += 1
+print(f"{got}/{len(data['clubs'])} club crests available (clubs without one use a drawn crest)")

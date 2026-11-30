@@ -1,26 +1,54 @@
-# Football Manager (native macOS, SwiftUI)
+# Football Manager
 
-A football club management sim: two divisions, fictional clubs, minute-by-minute match engine, transfers,
-sponsorship negotiation, finances, board, staff, scouting, youth, multi-season careers with save/load.
+A native macOS football management game (SwiftUI). Two divisions, a full season calendar, a minute-by-minute match engine with a **2D and 3D live match view**, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
 
-## Build & run
+![Competitions](Screenshots/R_Competitions.png)
+![Live match](Screenshots/R_Match2D.png)
+![3D crowd view](Screenshots/R3D_crowd_endzone.png)
+
+## Install (macOS 14 Sonoma or newer, Apple silicon or Intel)
+
+1. Download **FootballManager-0.0.5-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+2. Drag **FootballManager.app** into your **Applications** folder.
+3. The app is ad-hoc signed (not notarised). The first time, **right-click the app → Open → Open**. If macOS still blocks it:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/FootballManager.app
+   ```
+4. *(Optional, recommended)* fetch player photos and club crests (about 20 MB, needs Python 3 and internet):
+   ```bash
+   git clone <this repo> && cd football-manager
+   python3 tools/fetch_assets.py
+   ```
+   Photos go to `~/Library/Application Support/FootballManager/Photos`, crests to `.../Logos`. Without them the game uses drawn avatars and crests.
+
+## Playing
+
+1. **New Career** → choose *Real clubs & players* (Premier League + Championship, squads as of 30 Nov 2026) or turn it off for a fictional world (8–20 clubs per division, any start season, all random).
+2. Pick a club, then press **Continue** (⌘↩) to advance to your next match, **1 Day** (⌘D), or **Go to…** a date. **Pause** with ⌘. ; save with ⌘S. Sidebar sections are on ⌘1–⌘9.
+3. **Matchday:** review the preview, give a team talk, then *Start match* (watch), or *Quick simulate*. In the live view switch **2D / 3D**, pick a camera (Broadcast, Behind goal, Tactical, Free orbit) and use the expand button for full screen. Change mentality, pressing, tempo and make substitutions at any time; the game pauses at half-time. After the match, give a press conference.
+4. **Squad / Tactics:** drag players onto the pitch, set formation, style and instructions. Right-click a slot to change the role or give an individual instruction.
+5. **Transfers:** search the database, bid (fee, instalments, bonus, exchange or loan), then negotiate the player's terms. AI clubs bid for your players too.
+6. **Finances, Sponsorships, Club:** budgets, income/expense charts, sponsor negotiations, ticket prices and facility upgrades.
+7. Your board judges results *and* finances. Poor results or debt lower its confidence, and you can be sacked.
+
+**Every decision has consequences that scale with how big it is**: demoting your best player upsets him far more than a fringe player, selling a star hurts squad morale and fans, big tactical changes cost team chemistry, overpriced tickets cut attendance and fan mood.
+
+### Saves and settings
+Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Settings (appearance, currency, date format, difficulty, match speed, autosave) are on the Settings screen.
+
+## What is real, and what isn't
+In *Real clubs* mode, **real**: club names, stadiums and capacities, founding years, ~1,350 players' names, birth dates, nationalities, positions and photos (Wikidata / Wikimedia Commons, snapshot 30 Nov 2026). **Estimated or generated**: player ratings and attributes (no free source exists), staff, sponsors, owners, managers, and clearly-labelled academy filler players where a squad on Wikidata is incomplete. Avatars/3D faces are stylised approximations unless a photo is present. For your own roster, drop a `players.csv` into `~/Library/Application Support/FootballManager/Database/`:
+`Name,Nationality,Position,BirthYear,Overall,Potential[,skin,hairStyle,hairColor,beard]`.
+
+For private, non-commercial use. Club and player names/images belong to their owners.
+
+## Build from source
 ```bash
-brew install xcodegen   # once
+brew install xcodegen
 xcodegen generate
-open FootballManager.xcodeproj   # then Run (macOS 14+)
+open FootballManager.xcodeproj          # Run, or:
+xcodebuild -scheme FootballManager -destination 'platform=macOS' -configuration Release build
+xcodebuild -scheme FootballManager -destination 'platform=macOS' test          # 18 tests
+<built app>/Contents/MacOS/FootballManager --selftest 3                         # headless 3-season check
 ```
-Tests: `xcodebuild -scheme FootballManager -destination 'platform=macOS' test`
-Headless multi-season check: `<built app>/Contents/MacOS/FootballManager --selftest 3`
-
-## Layout
-- `Models/` data types · `Engine/` simulation, finance, AI, transfers, board · `Persistence/` saves (LZFSE JSON, atomic, autosave)
-- `Store/GameStore.swift` app state · `UI/` SwiftUI screens (16 sidebar sections, live match flow)
-
-## Real players & avatars (private use)
-~340 real players are seeded across the fictional clubs (`Engine/RealPlayers.swift`; ratings/looks approximate). Add your own full roster at
-`~/Library/Application Support/FootballManager/Database/players.csv` (`Name,Nationality,Position,BirthYear,Overall,Potential[,skin,hairStyle,hairColor,beard]`).
-Drop photos named `<Player Name>.png` into `~/Library/Application Support/FootballManager/Photos/` to replace the drawn avatar.
-
-## Real-clubs mode (data provenance)
-New Career → "Real clubs & players" loads 44 real clubs (Premier League 20, Championship 24) and ~1,350 real players from **Wikidata** (snapshot 30 Nov 2026, so the career starts that day, mid-season). Photos come from Wikimedia Commons, downloaded into `~/Library/Application Support/FootballManager/Photos/`.
-Real: club names, stadiums/capacities, founding years, player names/birthdates/nationalities/positions/photos. **Estimated/generated** (no free source exists): attribute values and ratings, staff, sponsors, owners, managers, and clearly-labelled academy filler players where Wikidata squads are incomplete.
+Layout: `Models/` · `Engine/` (match, finance, transfers, board, AI, decisions) · `Persistence/` · `Store/` · `UI/` · `tools/` · `Tests/`.

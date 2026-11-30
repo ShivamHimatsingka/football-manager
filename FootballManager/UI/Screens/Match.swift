@@ -1,4 +1,5 @@
 import SwiftUI
+import SceneKit
 
 @MainActor
 final class LiveMatch: ObservableObject {
@@ -12,6 +13,7 @@ final class LiveMatch: ObservableObject {
     @Published var paused = false
     @Published var autoSubs = false
     @Published var fast = false
+    var crowdMaterials: [SCNMaterial] = []
     @Published var talkResult: String?
     @Published var pressResult: String?
     var press: PressChoice?

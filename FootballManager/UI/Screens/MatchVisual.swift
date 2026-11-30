@@ -91,17 +91,36 @@ enum CamMode: Int, CaseIterable { case broadcast, endZone, tactical, free
 }
 
 final class Stage3D: NSObject, SCNSceneRendererDelegate {
-    struct Runner { var node: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var home: Bool; var phase: Double; var gk: Bool }
+    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1 }
     var runners: [Int: Runner] = [:]
     var targets: [Int: SCNVector3] = [:]
     var ballNode = SCNNode(); var ballSpin = SCNNode(); var ballTarget = SCNVector3(0, 0.22, 0)
     var camNode = SCNNode(); var camMode = CamMode.broadcast
     var last: TimeInterval = 0
-    var celebrate: Bool? = nil     // true = home team celebrating
+    var celebrate: Bool? = nil
     var ballHome = true
     var camX: CGFloat = 0
+    var scorerId = -1
+    var carrierId = -1
+    var kickReq = false
+    var shotUp = false
+    var crowdMats: [SCNMaterial] = []
+    var goalCamUntil: TimeInterval = 0
+    var lastGoalKey = ""
+    var scene: SCNScene?
     let L = 105.0, W = 68.0
     func aim(_ p: SCNVector3) { camNode.look(at: p, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)) }
+
+    func confetti(at p: SCNVector3, colors: [NSColor]) {
+        guard let scene = scene else { return }
+        for c in colors {
+            let ps = SCNParticleSystem(); ps.birthRate = 420; ps.emissionDuration = 1.2; ps.loops = false; ps.particleLifeSpan = 3; ps.particleLifeSpanVariation = 1
+            ps.particleSize = 0.045; ps.particleSizeVariation = 0.02; ps.particleColor = c; ps.particleVelocity = 9; ps.particleVelocityVariation = 5; ps.acceleration = SCNVector3(0, -5.5, 0)
+            ps.spreadingAngle = 70; ps.emittingDirection = SCNVector3(0, 1, 0); ps.isAffectedByGravity = false; ps.blendMode = .alpha
+            let n = SCNNode(); n.position = SCNVector3(p.x, 2.2, p.z); n.addParticleSystem(ps); scene.rootNode.addChildNode(n)
+            n.runAction(.sequence([.wait(duration: 6), .removeFromParentNode()]))
+        }
+    }
 
     func renderer(_ r: SCNSceneRenderer, updateAtTime t: TimeInterval) {
         let dt = last == 0 ? 1.0 / 60 : min(0.05, t - last); last = t
@@ -110,48 +129,71 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
             let pos = run.node.position
             let dx = tgt.x - pos.x, dz = tgt.z - pos.z
             let dist = sqrt(dx * dx + dz * dz)
-            let speed = min(CGFloat(8.2), dist * 2.6)
-            var moved = 0.0
-            if dist > 0.02 { let step = min(dist, speed * CGFloat(dt)); run.node.position = SCNVector3(pos.x + dx / dist * step, 0, pos.z + dz / dist * step); moved = Double(step) / dt }
-            // face movement, else the ball
-            var heading = atan2(Double(dx), Double(dz))
+            // desired speed: walk / jog / sprint depending on how far there is to go
+            let maxV: CGFloat = dist > 14 ? 8.2 : (dist > 5 ? 5.4 : (dist > 1.2 ? 2.6 : 0.8))
+            let want = dist > 0.05 ? min(maxV, dist * 2.4) : 0
+            let dvx = (dist > 0.05 ? dx / dist * want : 0) - run.vx, dvz = (dist > 0.05 ? dz / dist * want : 0) - run.vz
+            let dv = sqrt(dvx * dvx + dvz * dvz), maxDv = CGFloat(5.5 * dt)      // limited acceleration = inertia
+            if dv > maxDv { run.vx += dvx / dv * maxDv; run.vz += dvz / dv * maxDv } else { run.vx += dvx; run.vz += dvz }
+            run.node.position = SCNVector3(pos.x + run.vx * CGFloat(dt), 0, pos.z + run.vz * CGFloat(dt))
+            let moved = Double(sqrt(run.vx * run.vx + run.vz * run.vz))
+            var heading = atan2(Double(run.vx), Double(run.vz))
             if moved < 0.6 { heading = atan2(Double(ballNode.position.x - pos.x), Double(ballNode.position.z - pos.z)) }
             var diff = heading - Double(run.node.eulerAngles.y)
             while diff > .pi { diff -= 2 * .pi }; while diff < -.pi { diff += 2 * .pi }
             run.node.eulerAngles.y += CGFloat(diff * min(1, dt * 8))
-            // gait
-            let amp = min(0.95, moved * 0.13)
-            run.phase += moved * dt * 1.55
-            let sw = sin(run.phase) * amp
+            let amp = min(1.0, moved * 0.14)
+            run.phase += moved * dt * (1.2 + min(moved, 8) * 0.12)
+            let sw = sin(run.phase) * amp, cw = cos(run.phase) * amp
             run.legL.eulerAngles.x = CGFloat(sw); run.legR.eulerAngles.x = CGFloat(-sw)
-            run.kneeL.eulerAngles.x = CGFloat(max(0, -sw) * 1.1); run.kneeR.eulerAngles.x = CGFloat(max(0, sw) * 1.1)
-            if let c = celebrate, c == run.home { run.armL.eulerAngles.x = CGFloat.pi * 0.95; run.armR.eulerAngles.x = CGFloat.pi * 0.95; run.node.position.y = CGFloat(abs(sin(t * 7)) * 0.18) }
-            else { run.armL.eulerAngles.x = CGFloat(-sw * 0.7); run.armR.eulerAngles.x = CGFloat(sw * 0.7); run.node.position.y = CGFloat(abs(sin(run.phase)) * 0.035 * min(1, moved)) }
+            run.kneeL.eulerAngles.x = CGFloat(max(0, -cw * 0.4 - sw * 0.9) * 1.1 * min(1, amp * 1.4)); run.kneeR.eulerAngles.x = CGFloat(max(0, cw * 0.4 + sw * 0.9) * 1.1 * min(1, amp * 1.4))
+            if kickReq && id == carrierId { run.kick = 0 }
+            if run.kick < 1 { run.kick += dt / 0.55; let k = run.kick; run.legR.eulerAngles.x = CGFloat(k < 0.35 ? -1.0 * (k / 0.35) : -1.0 + 2.9 * ((k - 0.35) / 0.65) * (1 - (k - 0.35) / 1.3)); run.kneeR.eulerAngles.x = CGFloat(k < 0.35 ? 1.2 * (k / 0.35) : 1.2 * (1 - (k - 0.35) / 0.65)); run.armL.eulerAngles.x = CGFloat(0.8) }
+            run.body.eulerAngles.x = CGFloat(min(0.22, moved * 0.028))            // forward lean when running
+            run.body.position.y = CGFloat(abs(sin(run.phase)) * 0.05 * min(1, moved))
+            if let c = celebrate, c == run.home { run.armL.eulerAngles.x = CGFloat.pi * 0.95; run.armR.eulerAngles.x = CGFloat.pi * 0.95; run.elbL.eulerAngles.x = 0; run.elbR.eulerAngles.x = 0; run.node.position.y = CGFloat(abs(sin(t * 7 + Double(id % 5))) * 0.22) }
+            else { run.armL.eulerAngles.x = CGFloat(-sw * 0.85); run.armR.eulerAngles.x = CGFloat(sw * 0.85); run.elbL.eulerAngles.x = CGFloat(-0.5 - amp * 0.7); run.elbR.eulerAngles.x = CGFloat(-0.5 - amp * 0.7); run.node.position.y = 0 }
             runners[id] = run
         }
-        // ball: roll toward target
+        kickReq = false
+        if let cr = runners[carrierId], !shotUp {
+            let h = Double(cr.node.eulerAngles.y)
+            let bob = CGFloat(abs(sin(cr.phase * 2)) * 0.12)
+            ballTarget = SCNVector3(cr.node.position.x + CGFloat(sin(h)) * 0.7, 0.22 + bob, cr.node.position.z + CGFloat(cos(h)) * 0.7)
+        }
+        // crowd reaction
+        let jump = celebrate != nil ? abs(sin(t * 6)) * 0.012 : sin(t * 1.3) * 0.0012
+        for m in crowdMats { m.diffuse.contentsTransform = SCNMatrix4MakeTranslation(0, CGFloat(jump), 0); m.emission.contentsTransform = SCNMatrix4MakeTranslation(0, CGFloat(jump), 0) }
         let bp = ballNode.position
         let bx = ballTarget.x - bp.x, bz = ballTarget.z - bp.z
         let bd = sqrt(bx * bx + bz * bz)
         if bd > 0.01 {
-            let step = min(bd, CGFloat(26 * dt) + bd * 0.08)
+            let step = min(bd, CGFloat(shotUp ? 30 : 16) * CGFloat(dt) + bd * 0.12)
             ballNode.position = SCNVector3(bp.x + bx / bd * step, ballTarget.y, bp.z + bz / bd * step)
             ballSpin.eulerAngles.x += bz / bd * step / 0.22; ballSpin.eulerAngles.z -= bx / bd * step / 0.22
         }
-        // camera
         guard camMode != .free else { return }
-        camX += (ballNode.position.x * 0.6 - camX) * CGFloat(min(1, dt * 1.6))
-        let bpx = ballNode.position.x
+        camX += (ballNode.position.x * 0.9 - camX) * CGFloat(min(1, dt * 2.4))
+        let bpx = ballNode.position.x, bpz = ballNode.position.z
+        if t < goalCamUntil, let sc = runners[scorerId] {
+            let sp = sc.node.position
+            let sign: CGFloat = sp.x >= 0 ? 1 : -1
+            camNode.position = SCNVector3(sp.x - sign * 7, 2.2, sp.z + 8.5); aim(SCNVector3(sp.x, 1.4, sp.z))
+            camNode.camera?.focusDistance = 10
+            return
+        }
         switch camMode {
         case .broadcast:
-            camNode.position = SCNVector3(camX, 44, 66); aim(SCNVector3(camX * 0.95, 0, 5))
+            camNode.position = SCNVector3(camX, 15, 38 + bpz * 0.1); aim(SCNVector3(camX * 0.98 + (bpx - camX) * 0.4, 0, bpz * 0.45 - 4))
         case .endZone:
             let sign: CGFloat = ballHome ? -1 : 1
-            camNode.position = SCNVector3(bpx + sign * 34, 11, ballNode.position.z * 0.4); aim(SCNVector3(bpx - sign * 20, 1, ballNode.position.z * 0.3))
+            camNode.position = SCNVector3(bpx + sign * 30, 7.5, bpz * 0.4); aim(SCNVector3(bpx - sign * 18, 1, bpz * 0.3))
         case .tactical:
-            camNode.position = SCNVector3(camX * 0.4, 88, 0.1); aim(SCNVector3(camX * 0.4, 0, 0))
+            camNode.position = SCNVector3(camX * 0.4, 82, 0.1); aim(SCNVector3(camX * 0.4, 0, 0))
         case .free: break
         }
+        let cp = camNode.position
+        camNode.camera?.focusDistance = camMode == .tactical ? 200 : CGFloat(sqrt((cp.x - bpx) * (cp.x - bpx) + cp.y * cp.y + (cp.z - bpz) * (cp.z - bpz)))
     }
 }
 
@@ -163,31 +205,34 @@ struct MatchPitch3D: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SCNView {
         let st = context.coordinator
-        let v = SCNView(); let scene = SCNScene()
+        let v = SCNView(); let scene = SCNScene(); st.scene = scene
         v.scene = scene; v.delegate = st; v.isPlaying = true; v.rendersContinuously = true; v.preferredFramesPerSecond = 60
         v.antialiasingMode = .multisampling4X; v.backgroundColor = NSColor(calibratedRed: 0.02, green: 0.03, blue: 0.06, alpha: 1)
         scene.background.contents = Self.skyTexture()
-        scene.fogColor = NSColor(calibratedRed: 0.03, green: 0.04, blue: 0.08, alpha: 1); scene.fogStartDistance = 130; scene.fogEndDistance = 330
-        Self.buildPitch(scene); Self.buildStadium(scene, match: match)
-        // lights
-        let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = 1500; sun.light?.color = NSColor(calibratedWhite: 0.97, alpha: 1)
-        sun.light?.castsShadow = true; sun.light?.shadowMode = .deferred; sun.light?.shadowRadius = 4; sun.light?.shadowSampleCount = 8; sun.light?.shadowColor = NSColor(white: 0, alpha: 0.55)
-        sun.light?.orthographicScale = 70; sun.light?.zFar = 200; sun.eulerAngles = SCNVector3(-1.15, 0.6, 0); sun.position = SCNVector3(0, 60, 0); scene.rootNode.addChildNode(sun)
-        let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient; amb.light?.intensity = 380; amb.light?.color = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.8, alpha: 1); scene.rootNode.addChildNode(amb)
-        for (cx, cz) in [(-62.0, -46.0), (62.0, -46.0), (-62.0, 46.0), (62.0, 46.0)] {
-            let sp = SCNNode(); sp.light = SCNLight(); sp.light?.type = .spot; sp.light?.intensity = 900; sp.light?.spotInnerAngle = 40; sp.light?.spotOuterAngle = 95
-            sp.position = SCNVector3(cx, 38, cz); sp.look(at: SCNVector3(0, 0, 0)); scene.rootNode.addChildNode(sp)
+        scene.lightingEnvironment.contents = Self.envTexture(); scene.lightingEnvironment.intensity = 1.3
+        scene.fogColor = NSColor(calibratedRed: 0.03, green: 0.05, blue: 0.1, alpha: 1); scene.fogStartDistance = 120; scene.fogEndDistance = 360
+        Self.buildPitch(scene); Self.buildStadium(scene, match: match); st.crowdMats = match.crowdMaterials
+        let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = 1700; sun.light?.color = NSColor(calibratedRed: 1, green: 0.97, blue: 0.9, alpha: 1)
+        sun.light?.castsShadow = true; sun.light?.shadowMode = .deferred; sun.light?.shadowRadius = 5; sun.light?.shadowSampleCount = 16; sun.light?.shadowMapSize = CGSize(width: 4096, height: 4096); sun.light?.shadowColor = NSColor(white: 0, alpha: 0.6)
+        sun.light?.orthographicScale = 62; sun.light?.zFar = 220; sun.eulerAngles = SCNVector3(-1.05, 0.55, 0); sun.position = SCNVector3(0, 70, 0); scene.rootNode.addChildNode(sun)
+        let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient; amb.light?.intensity = 260; amb.light?.color = NSColor(calibratedRed: 0.5, green: 0.6, blue: 0.85, alpha: 1); scene.rootNode.addChildNode(amb)
+        for (cx, cz) in [(-66.0, -50.0), (66.0, -50.0), (-66.0, 50.0), (66.0, 50.0)] {
+            let sp = SCNNode(); sp.light = SCNLight(); sp.light?.type = .spot; sp.light?.intensity = 1100; sp.light?.spotInnerAngle = 35; sp.light?.spotOuterAngle = 100; sp.light?.temperature = 6800
+            sp.position = SCNVector3(cx, 42, cz); sp.look(at: SCNVector3(0, 0, 0)); scene.rootNode.addChildNode(sp)
         }
-        // camera
-        let cam = SCNNode(); cam.camera = SCNCamera(); cam.camera?.zFar = 500; cam.camera?.zNear = 0.5; cam.camera?.fieldOfView = 36
-        cam.camera?.wantsHDR = true; cam.camera?.bloomIntensity = 0.35; cam.camera?.bloomThreshold = 0.85; cam.camera?.bloomBlurRadius = 8
-        cam.camera?.screenSpaceAmbientOcclusionIntensity = 0.6; cam.camera?.screenSpaceAmbientOcclusionRadius = 1.2; cam.camera?.vignettingIntensity = 0.35; cam.camera?.vignettingPower = 1.2
-        cam.camera?.contrast = 0.1; cam.camera?.saturation = 1.1
-        cam.position = SCNVector3(0, 30, 52); cam.look(at: SCNVector3(0, 0, 1)); scene.rootNode.addChildNode(cam); st.camNode = cam; v.pointOfView = cam
-        // ball
+        let cam = SCNNode(); cam.camera = SCNCamera(); cam.camera?.zFar = 600; cam.camera?.zNear = 0.4; cam.camera?.fieldOfView = 30
+        let c = cam.camera!
+        c.wantsHDR = true; c.bloomIntensity = 0.55; c.bloomThreshold = 0.8; c.bloomBlurRadius = 10
+        c.screenSpaceAmbientOcclusionIntensity = 0.8; c.screenSpaceAmbientOcclusionRadius = 1.0; c.screenSpaceAmbientOcclusionBias = 0.02
+        c.vignettingIntensity = 0.5; c.vignettingPower = 1.3; c.contrast = 0.18; c.saturation = 1.18; c.whitePoint = 1.15; c.exposureOffset = -0.15
+        c.wantsDepthOfField = true; c.fStop = 3.2; c.focalLength = 60; c.focusDistance = 40; c.focalBlurSampleCount = 14; c.apertureBladeCount = 7
+        c.motionBlurIntensity = 0.25; c.grainIntensity = 0.06; c.grainScale = 1.5; c.colorFringeIntensity = 0.5; c.colorFringeStrength = 0.4
+        cam.position = SCNVector3(0, 16, 36); cam.look(at: SCNVector3(0, 0, 0), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)); scene.rootNode.addChildNode(cam); st.camNode = cam; v.pointOfView = cam
         let ball = st.ballNode; let spin = st.ballSpin
-        let sph = SCNSphere(radius: 0.22); sph.firstMaterial = Self.mat(NSColor.white, rough: 0.45); sph.firstMaterial?.diffuse.contents = Self.ballTexture()
+        let sph = SCNSphere(radius: 0.22); sph.segmentCount = 48; sph.firstMaterial = Self.mat(NSColor.white, rough: 0.35); sph.firstMaterial?.diffuse.contents = Self.ballTexture(); sph.firstMaterial?.clearCoat.contents = 0.6
         spin.geometry = sph; ball.addChildNode(spin); ball.position = SCNVector3(0, 0.22, 0); scene.rootNode.addChildNode(ball)
+        let shadow = SCNNode(geometry: SCNPlane(width: 0.7, height: 0.7)); shadow.geometry?.firstMaterial = { let m = SCNMaterial(); m.diffuse.contents = Self.blobShadow(); m.lightingModel = .constant; m.transparencyMode = .aOne; m.writesToDepthBuffer = false; return m }()
+        shadow.eulerAngles.x = -.pi / 2; shadow.position = SCNVector3(0, -0.19, 0); ball.addChildNode(shadow)
         return v
     }
 
@@ -210,12 +255,24 @@ struct MatchPitch3D: NSViewRepresentable {
             st.targets[p.id] = target
         }
         let goal = e.flash == .goal || e.flash == .penaltyGoal
-        st.ballTarget = SCNVector3((lay.ball.x - 0.5) * Self.L, goal ? 0.9 : 0.22, (lay.ball.y - 0.5) * Self.W)
+        let shot = e.flash == .goal || e.flash == .penaltyGoal || e.flash == .save || e.flash == .shotOff
+        if let c = lay.players.filter({ $0.home == e.ballHome && !$0.gk }).min(by: { hypot($0.pt.x - lay.ball.x, $0.pt.y - lay.ball.y) < hypot($1.pt.x - lay.ball.x, $1.pt.y - lay.ball.y) }) { if shot && st.carrierId == c.id { st.kickReq = true }; st.carrierId = c.id }
+        st.shotUp = shot
+        st.ballTarget = SCNVector3((lay.ball.x - 0.5) * Self.L, goal ? 1.1 : (shot ? 0.9 : 0.22), (lay.ball.y - 0.5) * Self.W)
         st.celebrate = goal ? e.ballHome : nil
+        if goal, let ev = e.events.last(where: { $0.type == .goal || $0.type == .penaltyGoal }) {
+            let key = "\(ev.id)"
+            if key != st.lastGoalKey {
+                st.lastGoalKey = key; st.scorerId = ev.playerId; st.goalCamUntil = st.last + 3.6
+                let club = w.club(ev.home ? e.home.clubId : e.away.clubId)
+                st.confetti(at: st.runners[ev.playerId]?.node.position ?? SCNVector3(0, 0, 0), colors: [Self.ns(club.colorA), Self.ns(club.colorB), .white])
+            }
+        }
     }
 
     // MARK: builders
 
+    static func lum(_ c: NSColor) -> CGFloat { (c.usingColorSpace(.deviceRGB) ?? c.usingColorSpace(.genericRGB) ?? c).brightnessComponent }
     static func mat(_ c: Any, rough: CGFloat = 0.7, metal: CGFloat = 0) -> SCNMaterial {
         let m = SCNMaterial(); m.lightingModel = .physicallyBased; m.diffuse.contents = c; m.roughness.contents = rough; m.metalness.contents = metal; return m
     }
@@ -224,130 +281,238 @@ struct MatchPitch3D: NSViewRepresentable {
     static func makeRunner(_ p: Player, club: Club, home: Bool, gk: Bool) -> Stage3D.Runner {
         let skin = ns(AvatarPalette.skin[clamp(p.look.skin, 0, 5)])
         let hairC = ns(AvatarPalette.hair[clamp(p.look.hairColor, 0, 5)])
-        let kitA = gk ? NSColor(calibratedRed: 0.95, green: 0.8, blue: 0.1, alpha: 1) : ns(club.colorA)
-        let kitB = ns(club.colorB)
-        let shorts = gk ? NSColor(calibratedWhite: 0.15, alpha: 1) : kitB
-        let root = SCNNode(); let body = SCNNode(); root.addChildNode(body)
-        func cap(_ r: CGFloat, _ h: CGFloat, _ m: SCNMaterial) -> SCNNode { let g = SCNCapsule(capRadius: r, height: h); g.firstMaterial = m; return SCNNode(geometry: g) }
-        // torso (kit) with number on the back
-        let torso = cap(0.185, 0.62, mat(kitA, rough: 0.85)); torso.position = SCNVector3(0, 1.3, 0); torso.scale = SCNVector3(1, 1, 0.62); body.addChildNode(torso)
-        let num = SCNPlane(width: 0.3, height: 0.3); num.firstMaterial = mat(numberImage(p.shirt, color: kitB), rough: 1); num.firstMaterial?.transparencyMode = .aOne
-        let numNode = SCNNode(geometry: num); numNode.position = SCNVector3(0, 1.32, -0.125); numNode.eulerAngles.y = .pi; body.addChildNode(numNode)
-        let pelvis = cap(0.18, 0.3, mat(shorts, rough: 0.85)); pelvis.position = SCNVector3(0, 0.98, 0); pelvis.scale = SCNVector3(1, 1, 0.65); body.addChildNode(pelvis)
-        // legs: hip pivot -> thigh -> knee pivot -> shin -> boot
+        let kitA = gk ? NSColor(calibratedRed: 0.97, green: 0.78, blue: 0.08, alpha: 1) : ns(club.colorA)
+        let kitB = gk ? NSColor(calibratedWhite: 0.1, alpha: 1) : ns(club.colorB)
+        let shorts = gk ? NSColor(calibratedWhite: 0.12, alpha: 1) : (lum(kitB) > 0.85 || lum(kitA) < 0.3 ? kitB : (kitA.blended(withFraction: 0.35, of: .black) ?? kitA))
+        let bootColors: [NSColor] = [NSColor(calibratedWhite: 0.06, alpha: 1), .white, NSColor(calibratedRed: 1, green: 0.45, blue: 0.05, alpha: 1), NSColor(calibratedRed: 0.1, green: 0.8, blue: 0.9, alpha: 1), NSColor(calibratedRed: 0.95, green: 0.1, blue: 0.4, alpha: 1)]
+        let boot = bootColors[p.id % bootColors.count]
+        let height = CGFloat(0.97 + Double(p.id % 11) * 0.007)       // slight height variation
+        let build = CGFloat(0.95 + Double((p.id / 3) % 7) * 0.02)
+        let root = SCNNode(); let body = SCNNode(); body.scale = SCNVector3(build, height, build); root.addChildNode(body)
+        func cap(_ r: CGFloat, _ h: CGFloat, _ m: SCNMaterial) -> SCNNode { let g = SCNCapsule(capRadius: r, height: h); g.radialSegmentCount = 28; g.capSegmentCount = 12; g.firstMaterial = m; return SCNNode(geometry: g) }
+        let kitMat = mat(shirtTexture(a: kitA, b: kitB, style: club.crestStyle, gk: gk), rough: 0.78); kitMat.specular.contents = NSColor(white: 0.25, alpha: 1)
+        let skinMat = mat(skin, rough: 0.55); skinMat.specular.contents = NSColor(white: 0.35, alpha: 1)
+        // torso
+        let torso = cap(0.17, 0.62, kitMat); torso.position = SCNVector3(0, 1.3, 0); torso.scale = SCNVector3(1.12, 1, 0.64); body.addChildNode(torso)
+        for sx: CGFloat in [-1, 1] { let sh = SCNSphere(radius: 0.075); sh.firstMaterial = kitMat; let sn = SCNNode(geometry: sh); sn.position = SCNVector3(sx * 0.2, 1.5, 0); body.addChildNode(sn) }
+        let collar = SCNTorus(ringRadius: 0.075, pipeRadius: 0.014); collar.firstMaterial = mat(kitB, rough: 0.8); let cn = SCNNode(geometry: collar); cn.position = SCNVector3(0, 1.585, 0); body.addChildNode(cn)
+        let num = SCNPlane(width: 0.3, height: 0.3); num.firstMaterial = mat(numberImage(p.shirt, color: lum(kitB) < 0.35 ? .white : kitB), rough: 1); num.firstMaterial?.transparencyMode = .aOne
+        let numNode = SCNNode(geometry: num); numNode.position = SCNVector3(0, 1.3, -0.108); numNode.eulerAngles.y = .pi; body.addChildNode(numNode)
+        let nm = SCNPlane(width: 0.34, height: 0.07); nm.firstMaterial = mat(nameImage(p.last.uppercased(), color: lum(kitB) < 0.35 ? .white : kitB), rough: 1); nm.firstMaterial?.transparencyMode = .aOne
+        let nmNode = SCNNode(geometry: nm); nmNode.position = SCNVector3(0, 1.5, -0.104); nmNode.eulerAngles.y = .pi; body.addChildNode(nmNode)
+        // shorts
+        let pelvis = cap(0.175, 0.28, mat(shorts, rough: 0.8)); pelvis.position = SCNVector3(0, 0.97, 0); pelvis.scale = SCNVector3(1.12, 1, 0.7); body.addChildNode(pelvis)
         func leg(_ x: CGFloat) -> (SCNNode, SCNNode) {
             let hip = SCNNode(); hip.position = SCNVector3(x, 0.92, 0)
-            let thigh = cap(0.082, 0.46, mat(skin, rough: 0.8)); thigh.position = SCNVector3(0, -0.22, 0); hip.addChildNode(thigh)
+            let thigh = cap(0.092, 0.5, skinMat); thigh.position = SCNVector3(0, -0.22, 0); hip.addChildNode(thigh)
+            let short = cap(0.104, 0.28, mat(shorts, rough: 0.8)); short.position = SCNVector3(0, -0.1, 0); hip.addChildNode(short)
             let knee = SCNNode(); knee.position = SCNVector3(0, -0.44, 0); hip.addChildNode(knee)
-            let shin = cap(0.07, 0.44, mat(kitA, rough: 0.9)); shin.position = SCNVector3(0, -0.21, 0); knee.addChildNode(shin)
-            let boot = SCNBox(width: 0.11, height: 0.08, length: 0.27, chamferRadius: 0.03); boot.firstMaterial = mat(NSColor(calibratedWhite: 0.07, alpha: 1), rough: 0.5)
-            let bn = SCNNode(geometry: boot); bn.position = SCNVector3(0, -0.44, 0.06); knee.addChildNode(bn)
+            let sock = cap(0.066, 0.46, mat(kitA, rough: 0.85)); sock.position = SCNVector3(0, -0.21, 0); knee.addChildNode(sock)
+            let band = SCNTorus(ringRadius: 0.067, pipeRadius: 0.012); band.firstMaterial = mat(kitB, rough: 0.8); let bn = SCNNode(geometry: band); bn.position = SCNVector3(0, -0.08, 0); knee.addChildNode(bn)
+            let b = SCNBox(width: 0.105, height: 0.075, length: 0.29, chamferRadius: 0.035); b.firstMaterial = mat(boot, rough: 0.35, metal: 0.1)
+            let bnode = SCNNode(geometry: b); bnode.position = SCNVector3(0, -0.45, 0.065); knee.addChildNode(bnode)
             body.addChildNode(hip); return (hip, knee)
         }
-        let (lL, kL) = leg(-0.1), (lR, kR) = leg(0.1)
-        // arms
-        func arm(_ x: CGFloat) -> SCNNode {
+        let (lL, kL) = leg(-0.095), (lR, kR) = leg(0.095)
+        func arm(_ x: CGFloat) -> (SCNNode, SCNNode) {
             let sh = SCNNode(); sh.position = SCNVector3(x, 1.5, 0)
-            let up = cap(0.055, 0.5, mat(kitA, rough: 0.85)); up.position = SCNVector3(0, -0.22, 0); sh.addChildNode(up)
-            let hand = SCNSphere(radius: 0.055); hand.firstMaterial = mat(gk ? NSColor.orange : skin, rough: 0.7)
-            let hn = SCNNode(geometry: hand); hn.position = SCNVector3(0, -0.5, 0); sh.addChildNode(hn)
-            body.addChildNode(sh); return sh
+            let up = cap(0.055, 0.34, kitMat); up.position = SCNVector3(0, -0.15, 0); sh.addChildNode(up)
+            let elbow = SCNNode(); elbow.position = SCNVector3(0, -0.3, 0); sh.addChildNode(elbow)
+            let fore = cap(0.044, 0.32, skinMat); fore.position = SCNVector3(0, -0.14, 0); elbow.addChildNode(fore)
+            let hand = SCNSphere(radius: 0.05); hand.firstMaterial = gk ? mat(NSColor(calibratedRed: 0.95, green: 0.4, blue: 0.1, alpha: 1), rough: 0.6) : skinMat
+            let hn = SCNNode(geometry: hand); hn.position = SCNVector3(0, -0.31, 0); elbow.addChildNode(hn)
+            body.addChildNode(sh); return (sh, elbow)
         }
-        let aL = arm(-0.26), aR = arm(0.26)
-        // head, hair, beard
-        let neck = cap(0.05, 0.12, mat(skin)); neck.position = SCNVector3(0, 1.58, 0); body.addChildNode(neck)
-        let head = SCNSphere(radius: 0.115); head.firstMaterial = mat(skin, rough: 0.65)
-        let hn = SCNNode(geometry: head); hn.position = SCNVector3(0, 1.74, 0); hn.scale = SCNVector3(0.92, 1.08, 1); body.addChildNode(hn)
-        for sx: CGFloat in [-1, 1] { let ear = SCNSphere(radius: 0.025); ear.firstMaterial = mat(skin); let en = SCNNode(geometry: ear); en.position = SCNVector3(sx * 0.105, 1.74, 0); body.addChildNode(en) }
-        let face = SCNNode(); face.position = SCNVector3(0, 1.75, 0.1); body.addChildNode(face)
-        for sx: CGFloat in [-1, 1] { let eye = SCNSphere(radius: 0.012); eye.firstMaterial = mat(NSColor.black, rough: 0.3); let en = SCNNode(geometry: eye); en.position = SCNVector3(sx * 0.04, 0.02, 0.012); face.addChildNode(en) }
+        let (aL, eL) = arm(-0.245), (aR, eR) = arm(0.245)
+        // head, face
+        let neck = cap(0.048, 0.1, skinMat); neck.position = SCNVector3(0, 1.62, 0); body.addChildNode(neck)
+        let head = SCNSphere(radius: 0.112); head.segmentCount = 40; head.firstMaterial = skinMat
+        let hn = SCNNode(geometry: head); hn.position = SCNVector3(0, 1.76, 0); hn.scale = SCNVector3(0.9, 1.1, 1.0); body.addChildNode(hn)
+        for sx: CGFloat in [-1, 1] { let ear = SCNSphere(radius: 0.026); ear.firstMaterial = skinMat; let en = SCNNode(geometry: ear); en.position = SCNVector3(sx * 0.1, 1.76, -0.005); en.scale = SCNVector3(0.5, 1, 0.8); body.addChildNode(en) }
+        let face = SCNNode(); face.position = SCNVector3(0, 1.77, 0.098); body.addChildNode(face)
+        for sx: CGFloat in [-1, 1] {
+            let white = SCNSphere(radius: 0.017); white.firstMaterial = mat(NSColor.white, rough: 0.3); let wn = SCNNode(geometry: white); wn.position = SCNVector3(sx * 0.04, 0.02, 0.0); wn.scale = SCNVector3(1, 0.7, 0.5); face.addChildNode(wn)
+            let iris = SCNSphere(radius: 0.009); iris.firstMaterial = mat(p.look.hairColor > 2 ? NSColor(calibratedRed: 0.2, green: 0.45, blue: 0.7, alpha: 1) : NSColor(calibratedRed: 0.18, green: 0.1, blue: 0.05, alpha: 1), rough: 0.2); let inode = SCNNode(geometry: iris); inode.position = SCNVector3(sx * 0.04, 0.02, 0.008); face.addChildNode(inode)
+            let brow = cap(0.006, 0.04, mat(hairC, rough: 0.9)); brow.eulerAngles.z = .pi / 2 + sx * 0.12; brow.position = SCNVector3(sx * 0.04, 0.052, 0.003); face.addChildNode(brow)
+        }
+        let nose = SCNSphere(radius: 0.015); nose.firstMaterial = mat(skin.blended(withFraction: 0.12, of: .brown) ?? skin, rough: 0.6); let nn = SCNNode(geometry: nose); nn.position = SCNVector3(0, -0.012, 0.018); nn.scale = SCNVector3(0.8, 1.1, 1); face.addChildNode(nn)
+        let mouth = cap(0.005, 0.04, mat(NSColor(calibratedRed: 0.45, green: 0.18, blue: 0.18, alpha: 1), rough: 0.5)); mouth.eulerAngles.z = .pi / 2; mouth.position = SCNVector3(0, -0.058, 0.006); face.addChildNode(mouth)
         let st = p.look.hairStyle
         if st != 0 {
-            let big = st == 4 ? 1.45 : (st == 3 ? 1.22 : 1.0)
-            let hair = SCNSphere(radius: 0.12 * big); hair.firstMaterial = mat(hairC, rough: 0.9)
-            let hnode = SCNNode(geometry: hair); hnode.position = SCNVector3(0, 1.79 + (st == 4 ? 0.02 : 0), -0.012); hnode.scale = SCNVector3(0.98, st == 2 ? 0.7 : (st == 5 ? 0.95 : 0.8), 1.02); body.addChildNode(hnode)
-            if st == 5 { let tail = cap(0.05, 0.28, mat(hairC)); tail.position = SCNVector3(0, 1.68, -0.12); body.addChildNode(tail) }
-            if st == 6 { let bun = SCNSphere(radius: 0.05); bun.firstMaterial = mat(hairC); let bn = SCNNode(geometry: bun); bn.position = SCNVector3(0, 1.9, -0.04); body.addChildNode(bn) }
+            let big = st == 4 ? 1.5 : (st == 3 ? 1.25 : 1.0)
+            let hair = SCNSphere(radius: 0.118 * big); hair.segmentCount = 36; hair.firstMaterial = mat(hairC, rough: 0.85)
+            let hnode = SCNNode(geometry: hair); hnode.position = SCNVector3(0, 1.8 + (st == 4 ? 0.02 : 0), -0.018); hnode.scale = SCNVector3(0.98, st == 2 ? 0.66 : (st == 5 ? 0.98 : 0.78), 1.04); body.addChildNode(hnode)
+            if st == 5 { let tail = cap(0.05, 0.3, mat(hairC)); tail.position = SCNVector3(0, 1.68, -0.12); body.addChildNode(tail) }
+            if st == 6 { let bun = SCNSphere(radius: 0.05); bun.firstMaterial = mat(hairC); let bn = SCNNode(geometry: bun); bn.position = SCNVector3(0, 1.92, -0.045); body.addChildNode(bn) }
+            if st == 7 { let fr = SCNSphere(radius: 0.06); fr.firstMaterial = mat(hairC, rough: 0.8); let fnn = SCNNode(geometry: fr); fnn.position = SCNVector3(0.02, 1.85, 0.05); fnn.scale = SCNVector3(1.2, 0.5, 0.8); body.addChildNode(fnn) }
         }
-        if p.look.beard > 0 { let b = SCNSphere(radius: 0.085); b.firstMaterial = mat(hairC.withAlphaComponent(p.look.beard == 1 ? 0.55 : 1), rough: 0.95); let bn = SCNNode(geometry: b); bn.position = SCNVector3(0, 1.69, 0.045); bn.scale = SCNVector3(1, 0.8, 0.85); body.addChildNode(bn) }
-        return Stage3D.Runner(node: root, legL: lL, legR: lR, kneeL: kL, kneeR: kR, armL: aL, armR: aR, home: home, phase: Double(p.id % 13), gk: gk)
+        if p.look.beard > 0 { let b = SCNSphere(radius: 0.082); b.firstMaterial = mat(hairC.withAlphaComponent(p.look.beard == 1 ? 0.5 : 1), rough: 0.95); let bn = SCNNode(geometry: b); bn.position = SCNVector3(0, 1.715, 0.04); bn.scale = SCNVector3(1.0, 0.75, 0.85); body.addChildNode(bn) }
+        return Stage3D.Runner(node: root, body: body, legL: lL, legR: lR, kneeL: kL, kneeR: kR, armL: aL, armR: aR, elbL: eL, elbR: eR, home: home, phase: Double(p.id % 13), gk: gk)
     }
 
     static func buildPitch(_ scene: SCNScene) {
-        let g = SCNPlane(width: 300, height: 220); g.firstMaterial = mat(NSColor(calibratedRed: 0.04, green: 0.11, blue: 0.05, alpha: 1), rough: 1)
-        let gn = SCNNode(geometry: g); gn.eulerAngles.x = -.pi / 2; gn.position.y = -0.02; scene.rootNode.addChildNode(gn)
-        let pitch = SCNPlane(width: L + 8, height: W + 8)
-        let m = mat(pitchTexture(), rough: 0.95); m.diffuse.wrapS = .clamp; m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 8
+        let g = SCNPlane(width: 400, height: 300); g.firstMaterial = mat(NSColor(calibratedRed: 0.05, green: 0.12, blue: 0.06, alpha: 1), rough: 1)
+        let gn = SCNNode(geometry: g); gn.eulerAngles.x = -.pi / 2; gn.position.y = -0.03; scene.rootNode.addChildNode(gn)
+        let pitch = SCNPlane(width: L + 10, height: W + 10)
+        let m = mat(pitchTexture(), rough: 0.88); m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 16
+        m.multiply.contents = grassDetail(); m.multiply.wrapS = .repeat; m.multiply.wrapT = .repeat; m.multiply.contentsTransform = SCNMatrix4MakeScale(46, 30, 1); m.multiply.mipFilter = .linear; m.multiply.maxAnisotropy = 16
+        m.normal.contents = grassDetail(); m.normal.wrapS = .repeat; m.normal.wrapT = .repeat; m.normal.contentsTransform = SCNMatrix4MakeScale(46, 30, 1); m.normal.intensity = 0.7
         pitch.firstMaterial = m
         let pn = SCNNode(geometry: pitch); pn.eulerAngles.x = -.pi / 2; scene.rootNode.addChildNode(pn)
-        // goals with nets
         for sx in [-1.0, 1.0] {
             let frame = SCNNode(); frame.position = SCNVector3(sx * L / 2, 0, 0)
-            let white = mat(NSColor.white, rough: 0.3, metal: 0.2)
-            for z in [-3.66, 3.66] { let post = SCNCylinder(radius: 0.06, height: 2.44); post.firstMaterial = white; let n = SCNNode(geometry: post); n.position = SCNVector3(0, 1.22, z); frame.addChildNode(n) }
-            let bar = SCNCylinder(radius: 0.06, height: 7.32); bar.firstMaterial = white; let bn = SCNNode(geometry: bar); bn.eulerAngles.x = .pi / 2; bn.position = SCNVector3(0, 2.44, 0); frame.addChildNode(bn)
+            let white = mat(NSColor.white, rough: 0.25, metal: 0.3)
+            for z in [-3.66, 3.66] { let post = SCNCylinder(radius: 0.06, height: 2.44); post.radialSegmentCount = 20; post.firstMaterial = white; let n = SCNNode(geometry: post); n.position = SCNVector3(0, 1.22, z); frame.addChildNode(n) }
+            let bar = SCNCylinder(radius: 0.06, height: 7.32); bar.radialSegmentCount = 20; bar.firstMaterial = white; let bn = SCNNode(geometry: bar); bn.eulerAngles.x = .pi / 2; bn.position = SCNVector3(0, 2.44, 0); frame.addChildNode(bn)
             let netM = SCNMaterial(); netM.diffuse.contents = netTexture(); netM.isDoubleSided = true; netM.transparencyMode = .aOne; netM.lightingModel = .constant
+            netM.diffuse.wrapS = .repeat; netM.diffuse.wrapT = .repeat; netM.diffuse.contentsTransform = SCNMatrix4MakeScale(14, 5, 1)
             let back = SCNPlane(width: 7.32, height: 2.44); back.firstMaterial = netM; let bkn = SCNNode(geometry: back); bkn.eulerAngles.y = .pi / 2; bkn.position = SCNVector3(sx * 2.0, 1.22, 0); frame.addChildNode(bkn)
             for z in [-3.66, 3.66] { let side = SCNPlane(width: 2.0, height: 2.44); side.firstMaterial = netM; let sn = SCNNode(geometry: side); sn.position = SCNVector3(sx * 1.0, 1.22, z); frame.addChildNode(sn) }
             let top = SCNPlane(width: 2.0, height: 7.32); top.firstMaterial = netM; let tn = SCNNode(geometry: top); tn.eulerAngles.x = -.pi / 2; tn.position = SCNVector3(sx * 1.0, 2.44, 0); frame.addChildNode(tn)
             scene.rootNode.addChildNode(frame)
         }
-        // corner flags
         for (x, z) in [(-52.5, -34.0), (52.5, -34.0), (-52.5, 34.0), (52.5, 34.0)] {
             let pole = SCNCylinder(radius: 0.015, height: 1.5); pole.firstMaterial = mat(NSColor.white); let pn2 = SCNNode(geometry: pole); pn2.position = SCNVector3(x, 0.75, z); scene.rootNode.addChildNode(pn2)
-            let flag = SCNPlane(width: 0.35, height: 0.25); flag.firstMaterial = mat(NSColor.yellow); flag.firstMaterial?.isDoubleSided = true; let fn = SCNNode(geometry: flag); fn.position = SCNVector3(x + 0.18, 1.35, z); scene.rootNode.addChildNode(fn)
+            let flag = SCNPlane(width: 0.38, height: 0.28); flag.firstMaterial = mat(NSColor.yellow); flag.firstMaterial?.isDoubleSided = true; let fn = SCNNode(geometry: flag); fn.position = SCNVector3(x + 0.19, 1.35, z); scene.rootNode.addChildNode(fn)
         }
     }
 
+    static func roundedRingPath(outerHX: CGFloat, outerHZ: CGFloat, innerHX: CGFloat, innerHZ: CGFloat, r: CGFloat) -> NSBezierPath {
+        let p = NSBezierPath()
+        p.appendRoundedRect(NSRect(x: -outerHX, y: -outerHZ, width: outerHX * 2, height: outerHZ * 2), xRadius: r, yRadius: r)
+        p.appendRoundedRect(NSRect(x: -innerHX, y: -innerHZ, width: innerHX * 2, height: innerHZ * 2), xRadius: max(2, r - 6), yRadius: max(2, r - 6))
+        p.windingRule = .evenOdd; p.flatness = 0.1
+        return p
+    }
+
     static func buildStadium(_ scene: SCNScene, match: LiveMatch) {
-        let crowd = crowdTexture()
-        let concrete = mat(NSColor(calibratedWhite: 0.28, alpha: 1), rough: 0.9)
-        // stands: 4 tiers on each long side, 3 on ends
-        func tier(_ cx: CGFloat, _ cz: CGFloat, _ lx: CGFloat, _ lz: CGFloat, _ h: CGFloat) {
-            let b = SCNBox(width: lx, height: h, length: lz, chamferRadius: 0)
-            let cm = mat(crowd, rough: 1); cm.diffuse.wrapS = .repeat; cm.diffuse.wrapT = .repeat; cm.diffuse.contentsTransform = SCNMatrix4MakeScale(max(1, lx / 12), max(1, h / 3), 1); cm.emission.contents = crowd; cm.emission.intensity = 0.12
-            b.materials = [cm, cm, cm, cm, concrete, concrete]
-            let n = SCNNode(geometry: b); n.position = SCNVector3(cx, h / 2, cz); scene.rootNode.addChildNode(n)
-        }
-        let hl = L / 2 + 6, hw = W / 2 + 6
-        for i in 0..<5 {
-            let f = CGFloat(i)
-            tier(0, -(hw + 3 + f * 3.4), 150 + f * 6, 3.4, 3 + f * 2.6)
-            tier(0, (hw + 3 + f * 3.4), 150 + f * 6, 3.4, 3 + f * 2.6)
-        }
-        for i in 0..<4 {
-            let f = CGFloat(i)
-            tier(-(hl + 6 + f * 3.4), 0, 3.4, 90 + f * 8, 3 + f * 2.6)
-            tier((hl + 6 + f * 3.4), 0, 3.4, 90 + f * 8, 3 + f * 2.6)
-        }
-        // roofs
-        for sz in [-1.0] { let r = SCNBox(width: 170, height: 0.6, length: 20, chamferRadius: 0); r.firstMaterial = mat(NSColor(calibratedWhite: 0.14, alpha: 1), rough: 0.6, metal: 0.4); let rn = SCNNode(geometry: r); rn.position = SCNVector3(0, 21, CGFloat(sz) * (hw + 14)); rn.eulerAngles.x = CGFloat(sz) * 0.05; scene.rootNode.addChildNode(rn) }
-        // advertising boards
         let club = match.store.w.club(match.engine.home.clubId)
+        let away = match.store.w.club(match.engine.away.clubId)
+        let concrete = mat(NSColor(calibratedWhite: 0.3, alpha: 1), rough: 0.9)
+        var mats: [SCNMaterial] = []
+        func stand(_ width: CGFloat, base: CGFloat, angle: CGFloat, tex: NSImage) {
+            let alpha: CGFloat = 0.72                       // lean back from vertical (~41° seating rake)
+            let hS: CGFloat = 30
+            let cm = mat(tex, rough: 1); cm.diffuse.mipFilter = .linear; cm.diffuse.maxAnisotropy = 8; cm.diffuse.wrapT = .repeat; cm.diffuse.wrapS = .repeat
+            cm.emission.contents = tex; cm.emission.intensity = 0.42; cm.emission.wrapT = .repeat; cm.emission.wrapS = .repeat; cm.isDoubleSided = true
+            mats.append(cm)
+            let pl = SCNPlane(width: width, height: hS); pl.firstMaterial = cm
+            let n = SCNNode(geometry: pl)
+            n.eulerAngles.x = -alpha
+            let run = hS / 2 * sin(alpha), rise = hS / 2 * cos(alpha)
+            n.position = SCNVector3(0, 1.0 + rise, -(base + run))
+            let wall = SCNBox(width: width + 4, height: 1.0 + rise * 2, length: 1.2, chamferRadius: 0); wall.firstMaterial = concrete
+            let wn = SCNNode(geometry: wall); wn.position = SCNVector3(0, (1.0 + rise * 2) / 2, -(base + run * 2 + 0.6))
+            let holder = SCNNode(); holder.eulerAngles.y = angle; holder.addChildNode(n); holder.addChildNode(wn)
+            scene.rootNode.addChildNode(holder)
+        }
+        let home = crowdTexture(a: ns(club.colorA), b: ns(club.colorB), seed: 1), away2 = crowdTexture(a: ns(away.colorA), b: ns(away.colorB), seed: 2)
+        stand(L + 36, base: W / 2 + 8, angle: 0, tex: home)          // far side
+        stand(L + 36, base: W / 2 + 8, angle: .pi, tex: home)        // near side
+        stand(W + 30, base: L / 2 + 9, angle: .pi / 2, tex: away2)   // end A (away fans)
+        stand(W + 30, base: L / 2 + 9, angle: -.pi / 2, tex: home)   // end B
+        // corner infill so the bowl is closed
+        for (cx, cz, ang) in [(-1.0, -1.0, 0.8), (1.0, -1.0, -0.8), (-1.0, 1.0, 2.35), (1.0, 1.0, -2.35)] {
+            let holder = SCNNode(); holder.position = SCNVector3(CGFloat(cx) * (L / 2 + 20), 0, CGFloat(cz) * (W / 2 + 18)); holder.eulerAngles.y = CGFloat(ang)
+            let alpha: CGFloat = 0.72, hS: CGFloat = 30
+            let cm = mat(home, rough: 1); cm.emission.contents = home; cm.emission.intensity = 0.42; cm.isDoubleSided = true; mats.append(cm)
+            let pl = SCNPlane(width: 44, height: hS); pl.firstMaterial = cm; let n = SCNNode(geometry: pl); n.eulerAngles.x = -alpha
+            n.position = SCNVector3(0, 1.0 + hS / 2 * cos(alpha), -(hS / 2 * sin(alpha))); holder.addChildNode(n); scene.rootNode.addChildNode(holder)
+        }
+        match.crowdMaterials = mats
+        // LED ribbon + advertising boards
         let ad = adTexture(club.name.uppercased(), a: ns(club.colorA), b: ns(club.colorB))
-        let adM = SCNMaterial(); adM.diffuse.contents = ad; adM.emission.contents = ad; adM.emission.intensity = 0.8; adM.lightingModel = .constant
-        for sz in [-1.0, 1.0] { let b = SCNBox(width: L + 4, height: 0.9, length: 0.15, chamferRadius: 0); b.firstMaterial = adM; let n = SCNNode(geometry: b); n.position = SCNVector3(0, 0.45, CGFloat(sz) * (W / 2 + 4.2)); n.eulerAngles.y = sz > 0 ? .pi : 0; scene.rootNode.addChildNode(n) }
-        for sx in [-1.0, 1.0] { let b = SCNBox(width: W + 4, height: 0.9, length: 0.15, chamferRadius: 0); b.firstMaterial = adM; let n = SCNNode(geometry: b); n.position = SCNVector3(CGFloat(sx) * (L / 2 + 5.0), 0.45, 0); n.eulerAngles.y = sx > 0 ? -.pi / 2 : .pi / 2; scene.rootNode.addChildNode(n) }
-        // floodlight pylons
-        for (x, z) in [(-62.0, -46.0), (62.0, -46.0), (-62.0, 46.0), (62.0, 46.0)] {
-            let pole = SCNCylinder(radius: 0.5, height: 40); pole.firstMaterial = concrete; let pn = SCNNode(geometry: pole); pn.position = SCNVector3(x, 20, z); scene.rootNode.addChildNode(pn)
-            let panel = SCNBox(width: 7, height: 4, length: 0.5, chamferRadius: 0); let pm = SCNMaterial(); pm.diffuse.contents = NSColor.white; pm.emission.contents = NSColor(calibratedWhite: 1, alpha: 1); pm.emission.intensity = 3; pm.lightingModel = .constant; panel.firstMaterial = pm
-            let pnl = SCNNode(geometry: panel); pnl.position = SCNVector3(x, 40, z); pnl.look(at: SCNVector3(0, 0, 0)); scene.rootNode.addChildNode(pnl)
+        let adM = SCNMaterial(); adM.diffuse.contents = ad; adM.emission.contents = ad; adM.emission.intensity = 1.1; adM.lightingModel = .constant; adM.diffuse.wrapS = .repeat
+        for sz in [-1.0, 1.0] { let b = SCNBox(width: L + 10, height: 0.95, length: 0.12, chamferRadius: 0.02); b.firstMaterial = adM; let n = SCNNode(geometry: b); n.position = SCNVector3(0, 0.48, CGFloat(sz) * (W / 2 + 4.6)); n.eulerAngles.y = sz > 0 ? .pi : 0; scene.rootNode.addChildNode(n) }
+        for sx in [-1.0, 1.0] { let b = SCNBox(width: W + 9, height: 0.95, length: 0.12, chamferRadius: 0.02); b.firstMaterial = adM; let n = SCNNode(geometry: b); n.position = SCNVector3(CGFloat(sx) * (L / 2 + 5.6), 0.48, 0); n.eulerAngles.y = sx > 0 ? -.pi / 2 : .pi / 2; scene.rootNode.addChildNode(n) }
+        // floodlights with halos and light shafts
+        let halo = SCNPlane(width: 14, height: 14); let hm = SCNMaterial(); hm.diffuse.contents = haloTexture(); hm.lightingModel = .constant; hm.blendMode = .add; hm.writesToDepthBuffer = false; halo.firstMaterial = hm
+        for (x, z) in [(-66.0, -50.0), (66.0, -50.0), (-66.0, 50.0), (66.0, 50.0)] {
+            let pole = SCNCylinder(radius: 0.55, height: 44); pole.firstMaterial = concrete; let pn = SCNNode(geometry: pole); pn.position = SCNVector3(x, 22, z); scene.rootNode.addChildNode(pn)
+            let panel = SCNBox(width: 8, height: 4.5, length: 0.5, chamferRadius: 0); let pm = SCNMaterial(); pm.diffuse.contents = NSColor.white; pm.emission.contents = NSColor.white; pm.emission.intensity = 4; pm.lightingModel = .constant; panel.firstMaterial = pm
+            let pnl = SCNNode(geometry: panel); pnl.position = SCNVector3(x, 44, z); pnl.look(at: SCNVector3(0, 0, 0)); scene.rootNode.addChildNode(pnl)
+            let hn = SCNNode(geometry: halo); hn.position = SCNVector3(x, 44, z); hn.constraints = [SCNBillboardConstraint()]; scene.rootNode.addChildNode(hn)
+            let cone = SCNCone(topRadius: 0.4, bottomRadius: 16, height: 62); let cmat = SCNMaterial(); cmat.diffuse.contents = coneTexture(); cmat.lightingModel = .constant; cmat.blendMode = .add; cmat.writesToDepthBuffer = false; cmat.isDoubleSided = true; cone.firstMaterial = cmat
+            let cnode = SCNNode(geometry: cone); cnode.position = SCNVector3(x * 0.5, 22, z * 0.5); cnode.look(at: SCNVector3(x, 44, z)); cnode.eulerAngles.x += .pi / 2; cnode.opacity = 0.16
+            scene.rootNode.addChildNode(cnode)
         }
     }
 
     // MARK: textures
 
+    static func shirtTexture(a: NSColor, b: NSColor, style: Int, gk: Bool) -> NSImage {
+        let s = CGSize(width: 256, height: 256)
+        return NSImage(size: s, flipped: false) { _ in
+            a.setFill(); NSRect(origin: .zero, size: s).fill()
+            b.setFill()
+            if !gk {
+                switch style {
+                case 1: for i in stride(from: 0, to: 256, by: 51) { NSRect(x: CGFloat(i), y: 0, width: 25, height: 256).fill() }
+                case 2: NSRect(x: 0, y: 96, width: 256, height: 56).fill()
+                case 3: for i in stride(from: 0, to: 256, by: 64) { NSRect(x: 0, y: CGFloat(i), width: 256, height: 28).fill() }
+                case 4: NSRect(x: 128, y: 0, width: 128, height: 256).fill()
+                default: NSRect(x: 0, y: 214, width: 256, height: 42).fill()
+                }
+            }
+            NSColor.black.withAlphaComponent(0.1).setFill()
+            var g = SystemRandomNumberGenerator()
+            for _ in 0..<2500 { NSRect(x: CGFloat.random(in: 0...256, using: &g), y: CGFloat.random(in: 0...256, using: &g), width: 2, height: 2).fill() }   // fabric weave
+            return true
+        }
+    }
+    static func nameImage(_ n: String, color: NSColor) -> NSImage {
+        let s = CGSize(width: 256, height: 56)
+        return NSImage(size: s, flipped: false) { _ in
+            NSColor.clear.setFill(); NSRect(origin: .zero, size: s).fill()
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 40, weight: .heavy), .foregroundColor: color, .kern: 2.0]
+            let str = NSAttributedString(string: String(n.prefix(12)), attributes: attrs); let sz = str.size()
+            str.draw(at: NSPoint(x: (s.width - sz.width) / 2, y: (s.height - sz.height) / 2)); return true
+        }
+    }
+    static func grassDetail() -> NSImage {
+        let s = CGSize(width: 256, height: 256)
+        return NSImage(size: s, flipped: false) { _ in
+            NSColor(calibratedWhite: 0.78, alpha: 1).setFill(); NSRect(origin: .zero, size: s).fill()
+            var g = SystemRandomNumberGenerator()
+            for _ in 0..<9000 {
+                let w = CGFloat.random(in: 0.8...1.8, using: &g), h = CGFloat.random(in: 4...11, using: &g)
+                NSColor(calibratedWhite: CGFloat.random(in: 0.45...1.0, using: &g), alpha: 0.55).setFill()
+                NSRect(x: CGFloat.random(in: 0...256, using: &g), y: CGFloat.random(in: 0...256, using: &g), width: w, height: h).fill()
+            }
+            return true
+        }
+    }
+    static func envTexture() -> NSImage {
+        NSImage(size: CGSize(width: 512, height: 256), flipped: false) { r in
+            NSGradient(colors: [NSColor(calibratedRed: 0.12, green: 0.16, blue: 0.24, alpha: 1), NSColor(calibratedRed: 0.5, green: 0.55, blue: 0.62, alpha: 1), NSColor(calibratedRed: 0.1, green: 0.14, blue: 0.09, alpha: 1)], atLocations: [0, 0.5, 1], colorSpace: .deviceRGB)?.draw(in: r, angle: 90); return true
+        }
+    }
+    static func blobShadow() -> NSImage {
+        NSImage(size: CGSize(width: 64, height: 64), flipped: false) { r in
+            NSGradient(colors: [NSColor.black.withAlphaComponent(0.55), NSColor.black.withAlphaComponent(0)])?.draw(fromCenter: NSPoint(x: 32, y: 32), radius: 0, toCenter: NSPoint(x: 32, y: 32), radius: 32, options: []); return true
+        }
+    }
+    static func haloTexture() -> NSImage {
+        NSImage(size: CGSize(width: 128, height: 128), flipped: false) { _ in
+            NSGradient(colors: [NSColor.white.withAlphaComponent(0.95), NSColor(calibratedRed: 0.8, green: 0.9, blue: 1, alpha: 0.25), NSColor.black.withAlphaComponent(0)], atLocations: [0, 0.25, 1], colorSpace: .deviceRGB)?.draw(fromCenter: NSPoint(x: 64, y: 64), radius: 0, toCenter: NSPoint(x: 64, y: 64), radius: 64, options: []); return true
+        }
+    }
+    static func coneTexture() -> NSImage {
+        NSImage(size: CGSize(width: 8, height: 128), flipped: false) { r in
+            NSGradient(colors: [NSColor.white, NSColor(calibratedWhite: 0.35, alpha: 1), NSColor.black])?.draw(in: r, angle: 90); return true
+        }
+    }
     static func pitchTexture() -> NSImage {
         let s = CGSize(width: 3072, height: 2000)
         return NSImage(size: s, flipped: false) { r in
             let m: CGFloat = 130, ppm = (s.width - 2 * m) / 105
-            let stripes = 16
-            for i in 0..<stripes { (i % 2 == 0 ? NSColor(calibratedRed: 0.17, green: 0.50, blue: 0.22, alpha: 1) : NSColor(calibratedRed: 0.13, green: 0.43, blue: 0.19, alpha: 1)).setFill(); NSRect(x: CGFloat(i) * s.width / CGFloat(stripes), y: 0, width: s.width / CGFloat(stripes) + 1, height: s.height).fill() }
+            let stripes = 20
+            for i in 0..<stripes { (i % 2 == 0 ? NSColor(calibratedRed: 0.21, green: 0.55, blue: 0.24, alpha: 1) : NSColor(calibratedRed: 0.14, green: 0.45, blue: 0.2, alpha: 1)).setFill(); NSRect(x: CGFloat(i) * s.width / CGFloat(stripes), y: 0, width: s.width / CGFloat(stripes) + 1, height: s.height).fill() }
             var g = SystemRandomNumberGenerator()
-            for _ in 0..<60000 { let a = CGFloat.random(in: 0.02...0.08, using: &g); (Bool.random(using: &g) ? NSColor.white : NSColor.black).withAlphaComponent(a).setFill(); NSRect(x: CGFloat.random(in: 0...s.width, using: &g), y: CGFloat.random(in: 0...s.height, using: &g), width: 3, height: 3).fill() }
-            NSColor.white.withAlphaComponent(0.92).setStroke()
-            let p = NSBezierPath(); p.lineWidth = 0.12 * ppm
+            for _ in 0..<30000 { let a = CGFloat.random(in: 0.015...0.045, using: &g); (Bool.random(using: &g) ? NSColor.white : NSColor.black).withAlphaComponent(a).setFill(); NSBezierPath(ovalIn: NSRect(x: CGFloat.random(in: 0...s.width, using: &g), y: CGFloat.random(in: 0...s.height, using: &g), width: CGFloat.random(in: 3...9, using: &g), height: CGFloat.random(in: 3...9, using: &g))).fill() }
+            for _ in 0..<120 { NSColor(calibratedRed: 0.25, green: 0.2, blue: 0.1, alpha: 0.05).setFill(); NSBezierPath(ovalIn: NSRect(x: CGFloat.random(in: 0...s.width, using: &g), y: CGFloat.random(in: 0...s.height, using: &g), width: CGFloat.random(in: 40...140, using: &g), height: CGFloat.random(in: 40...100, using: &g))).fill() }   // worn patches
+            NSColor.white.withAlphaComponent(0.93).setStroke()
+            let p = NSBezierPath(); p.lineWidth = 0.13 * ppm
             p.append(NSBezierPath(rect: NSRect(x: m, y: m, width: s.width - 2 * m, height: s.height - 2 * m)))
             p.move(to: NSPoint(x: s.width / 2, y: m)); p.line(to: NSPoint(x: s.width / 2, y: s.height - m))
             p.append(NSBezierPath(ovalIn: NSRect(x: s.width / 2 - 9.15 * ppm, y: s.height / 2 - 9.15 * ppm, width: 18.3 * ppm, height: 18.3 * ppm)))
@@ -355,42 +520,70 @@ struct MatchPitch3D: NSViewRepresentable {
                 let bw = 16.5 * ppm, bh = 40.3 * ppm, gw = 5.5 * ppm, gh = 18.3 * ppm
                 p.append(NSBezierPath(rect: NSRect(x: left ? m : s.width - m - bw, y: s.height / 2 - bh / 2, width: bw, height: bh)))
                 p.append(NSBezierPath(rect: NSRect(x: left ? m : s.width - m - gw, y: s.height / 2 - gh / 2, width: gw, height: gh)))
-                let spot = NSBezierPath(ovalIn: NSRect(x: (left ? m + 11 * ppm : s.width - m - 11 * ppm) - 0.15 * ppm, y: s.height / 2 - 0.15 * ppm, width: 0.3 * ppm, height: 0.3 * ppm)); NSColor.white.setFill(); spot.fill()
-                let arc = NSBezierPath(); arc.appendArc(withCenter: NSPoint(x: left ? m + 11 * ppm : s.width - m - 11 * ppm, y: s.height / 2), radius: 9.15 * ppm, startAngle: left ? -53 : 127, endAngle: left ? 53 : 233); arc.lineWidth = 0.12 * ppm; arc.stroke()
+                NSColor.white.setFill(); NSBezierPath(ovalIn: NSRect(x: (left ? m + 11 * ppm : s.width - m - 11 * ppm) - 0.18 * ppm, y: s.height / 2 - 0.18 * ppm, width: 0.36 * ppm, height: 0.36 * ppm)).fill()
+                let arc = NSBezierPath(); arc.appendArc(withCenter: NSPoint(x: left ? m + 11 * ppm : s.width - m - 11 * ppm, y: s.height / 2), radius: 9.15 * ppm, startAngle: left ? -53 : 127, endAngle: left ? 53 : 233); arc.lineWidth = 0.13 * ppm; arc.stroke()
             }
             p.stroke(); return true
         }
     }
-    static func crowdTexture() -> NSImage {
-        let s = CGSize(width: 512, height: 256)
+    static func crowdTexture(a: NSColor, b: NSColor, seed: Int) -> NSImage {
+        let s = CGSize(width: 4096, height: 1024)
         return NSImage(size: s, flipped: false) { _ in
-            NSColor(calibratedWhite: 0.1, alpha: 1).setFill(); NSRect(origin: .zero, size: s).fill()
-            let cols: [NSColor] = [.systemRed, .white, NSColor(calibratedRed: 0.1, green: 0.2, blue: 0.5, alpha: 1), NSColor(calibratedWhite: 0.35, alpha: 1), .systemYellow, NSColor(calibratedWhite: 0.6, alpha: 1)]
-            for _ in 0..<2600 { cols.randomElement()!.withAlphaComponent(CGFloat.random(in: 0.55...1)).setFill(); NSRect(x: CGFloat.random(in: 0...s.width), y: CGFloat.random(in: 0...s.height), width: 4, height: 6).fill() }
+            NSColor(calibratedWhite: 0.05, alpha: 1).setFill(); NSRect(origin: .zero, size: s).fill()
+            var g = SystemRandomNumberGenerator()
+            let skins: [NSColor] = AvatarPalette.skin.map { NSColor(calibratedRed: CGFloat(($0 >> 16) & 255) / 255, green: CGFloat(($0 >> 8) & 255) / 255, blue: CGFloat($0 & 255) / 255, alpha: 1) }
+            let hairs: [NSColor] = AvatarPalette.hair.map { NSColor(calibratedRed: CGFloat(($0 >> 16) & 255) / 255, green: CGFloat(($0 >> 8) & 255) / 255, blue: CGFloat($0 & 255) / 255, alpha: 1) }
+            let others: [NSColor] = [.white, NSColor(calibratedWhite: 0.25, alpha: 1), NSColor(calibratedRed: 0.1, green: 0.2, blue: 0.5, alpha: 1), NSColor(calibratedWhite: 0.6, alpha: 1), .systemYellow, NSColor(calibratedRed: 0.2, green: 0.5, blue: 0.3, alpha: 1)]
+            let rowH: CGFloat = 36
+            var y: CGFloat = -10
+            while y < s.height {
+                let shade = 0.55 + 0.45 * (y / s.height)
+                var x: CGFloat = CGFloat.random(in: 0...20, using: &g)
+                while x < s.width {
+                    let r = Double.random(in: 0...1, using: &g)
+                    let shirt: NSColor = r < 0.5 ? a : (r < 0.68 ? b : others.randomElement()!)
+                    let skin = skins[min(5, Int(abs(Double.random(in: -1...1, using: &g)) * 2.4) + (seed == 2 ? 0 : 0))]
+                    let w: CGFloat = CGFloat.random(in: 20...26, using: &g)
+                    // torso
+                    shirt.blended(withFraction: 1 - shade, of: .black)?.setFill()
+                    NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: rowH * 0.62), xRadius: 7, yRadius: 7).fill()
+                    // head
+                    skin.blended(withFraction: 1 - shade, of: .black)?.setFill()
+                    NSBezierPath(ovalIn: NSRect(x: x + w * 0.27, y: y + rowH * 0.58, width: w * 0.46, height: w * 0.5)).fill()
+                    // hair
+                    hairs.randomElement()!.blended(withFraction: 1 - shade, of: .black)?.setFill()
+                    NSBezierPath(ovalIn: NSRect(x: x + w * 0.25, y: y + rowH * 0.58 + w * 0.3, width: w * 0.5, height: w * 0.26)).fill()
+                    if Double.random(in: 0...1, using: &g) < 0.07 { a.setFill(); NSRect(x: x + w * 0.1, y: y + rowH * 0.45, width: w * 0.8, height: 5).fill() }     // scarf
+                    if Double.random(in: 0...1, using: &g) < 0.012 { NSColor.white.setFill(); NSBezierPath(ovalIn: NSRect(x: x + w * 0.4, y: y + rowH * 0.8, width: 4, height: 4)).fill() }   // phone light
+                    x += w + CGFloat.random(in: -1...2, using: &g)
+                }
+                NSColor(calibratedWhite: 0.02, alpha: 0.6).setFill(); NSRect(x: 0, y: y - 2, width: s.width, height: 3).fill()    // row edge
+                y += rowH
+            }
             return true
         }
     }
     static func skyTexture() -> NSImage {
         NSImage(size: CGSize(width: 16, height: 256), flipped: false) { r in
-            NSGradient(colors: [NSColor(calibratedRed: 0.01, green: 0.02, blue: 0.05, alpha: 1), NSColor(calibratedRed: 0.05, green: 0.09, blue: 0.18, alpha: 1)])?.draw(in: r, angle: 90); return true
+            NSGradient(colors: [NSColor(calibratedRed: 0.02, green: 0.03, blue: 0.08, alpha: 1), NSColor(calibratedRed: 0.06, green: 0.1, blue: 0.2, alpha: 1)])?.draw(in: r, angle: 90); return true
         }
     }
     static func ballTexture() -> NSImage {
-        let s = CGSize(width: 256, height: 128)
+        let s = CGSize(width: 512, height: 256)
         return NSImage(size: s, flipped: false) { _ in
-            NSColor.white.setFill(); NSRect(origin: .zero, size: s).fill(); NSColor(calibratedWhite: 0.1, alpha: 1).setFill()
-            for (x, y) in [(40.0, 64.0), (128.0, 30.0), (128.0, 100.0), (210.0, 64.0), (85.0, 100.0), (170.0, 100.0), (85.0, 28.0), (170.0, 28.0)] {
-                let p = NSBezierPath(); for k in 0..<5 { let a = CGFloat(k) * 2 * .pi / 5 - .pi / 2; let pt = NSPoint(x: x + cos(a) * 16, y: y + sin(a) * 16); k == 0 ? p.move(to: pt) : p.line(to: pt) }; p.close(); p.fill()
+            NSColor(calibratedWhite: 0.97, alpha: 1).setFill(); NSRect(origin: .zero, size: s).fill(); NSColor(calibratedWhite: 0.08, alpha: 1).setFill()
+            for (x, y) in [(80.0, 128.0), (256.0, 60.0), (256.0, 200.0), (420.0, 128.0), (170.0, 200.0), (340.0, 200.0), (170.0, 56.0), (340.0, 56.0)] {
+                let p = NSBezierPath(); for k in 0..<5 { let a = CGFloat(k) * 2 * .pi / 5 - .pi / 2; let pt = NSPoint(x: x + cos(a) * 30, y: y + sin(a) * 30); k == 0 ? p.move(to: pt) : p.line(to: pt) }; p.close(); p.fill()
             }
             return true
         }
     }
     static func netTexture() -> NSImage {
-        let s = CGSize(width: 128, height: 128)
+        let s = CGSize(width: 64, height: 64)
         return NSImage(size: s, flipped: false) { _ in
-            NSColor.clear.setFill(); NSRect(origin: .zero, size: s).fill(); NSColor.white.withAlphaComponent(0.55).setStroke()
-            let p = NSBezierPath(); p.lineWidth = 1.2
-            for i in stride(from: 0, through: 128, by: 16) { p.move(to: NSPoint(x: i, y: 0)); p.line(to: NSPoint(x: i, y: 128)); p.move(to: NSPoint(x: 0, y: i)); p.line(to: NSPoint(x: 128, y: i)) }
+            NSColor.clear.setFill(); NSRect(origin: .zero, size: s).fill(); NSColor.white.withAlphaComponent(0.7).setStroke()
+            let p = NSBezierPath(); p.lineWidth = 1.4
+            p.move(to: NSPoint(x: 0, y: 0)); p.line(to: NSPoint(x: 64, y: 64)); p.move(to: NSPoint(x: 0, y: 64)); p.line(to: NSPoint(x: 64, y: 0))
             p.stroke(); return true
         }
     }
@@ -398,7 +591,7 @@ struct MatchPitch3D: NSViewRepresentable {
         let s = CGSize(width: 2048, height: 64)
         return NSImage(size: s, flipped: false) { _ in
             a.setFill(); NSRect(origin: .zero, size: s).fill()
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 36, weight: .heavy), .foregroundColor: b]
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 38, weight: .heavy), .foregroundColor: b]
             var x: CGFloat = 20
             while x < s.width { let str = NSAttributedString(string: text + "   •   ", attributes: attrs); str.draw(at: NSPoint(x: x, y: 12)); x += str.size().width }
             return true
@@ -408,9 +601,26 @@ struct MatchPitch3D: NSViewRepresentable {
         let s = CGSize(width: 128, height: 128)
         return NSImage(size: s, flipped: false) { _ in
             NSColor.clear.setFill(); NSRect(origin: .zero, size: s).fill()
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 96, weight: .black), .foregroundColor: color]
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 100, weight: .black), .foregroundColor: color]
             let str = NSAttributedString(string: "\(n)", attributes: attrs); let sz = str.size()
             str.draw(at: NSPoint(x: (s.width - sz.width) / 2, y: (s.height - sz.height) / 2)); return true
+        }
+    }
+}
+
+extension MatchVisualPanel {
+    @ViewBuilder var goalCard: some View {
+        let e = match.engine
+        if let ev = e.events.last(where: { $0.type == .goal || $0.type == .penaltyGoal }), e.minute - ev.minute <= 2, !e.finished || e.minute - ev.minute <= 2,
+           let p = match.store.w.players[ev.playerId] {
+            let club = match.store.w.club(ev.home ? e.home.clubId : e.away.clubId)
+            VStack { Spacer()
+                HStack(spacing: 12) {
+                    AvatarView(player: p, kitA: club.colorA, kitB: club.colorB, size: 64)
+                    VStack(alignment: .leading, spacing: 2) { Text("GOAL").font(.system(size: 11, weight: .heavy)).tracking(2).foregroundStyle(Theme.gold); Text(p.name).font(.system(size: 20, weight: .bold)); Text("\(ev.label) • \(club.name)").font(.caption).foregroundStyle(.secondary) }
+                    CrestView(club: club, size: 36)
+                }.padding(14).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 10)).shadow(radius: 10).transition(.move(edge: .bottom).combined(with: .opacity))
+            }.padding(18).allowsHitTesting(false).animation(.easeOut(duration: 0.3), value: ev.id)
         }
     }
 }
@@ -423,6 +633,7 @@ struct MatchVisualPanel: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Group { if mode == 0 { MatchPitch2D(match: match) } else { MatchPitch3D(match: match, camMode: cam).clipShape(RoundedRectangle(cornerRadius: 6)) } }
+            goalCard
             HStack(spacing: 6) {
                 if mode == 1 { Picker("", selection: $cam) { ForEach(CamMode.allCases, id: \.rawValue) { Text($0.label).tag($0) } }.frame(width: 130).labelsHidden() }
                 Picker("", selection: $mode) { Text("2D").tag(0); Text("3D").tag(1) }.pickerStyle(.segmented).frame(width: 90)
