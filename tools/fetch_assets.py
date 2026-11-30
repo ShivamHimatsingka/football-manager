@@ -41,7 +41,6 @@ got = 0
 for c in data["clubs"]:
     out = os.path.join(logos, c["name"] + ".png")
     if os.path.exists(out): got += 1; continue
-    title = c["name"] if c["name"].endswith(("City", "Town", "Rovers", "United", "Albion", "Wanderers", "Athletic", "Forest", "Hotspur", "Palace", "Villa", "Rangers", "County")) is False else c["name"]
     time.sleep(1.2)
     d = None
     for t in (c["name"] + " F.C.", c["name"] + " A.F.C.", c["name"]):
