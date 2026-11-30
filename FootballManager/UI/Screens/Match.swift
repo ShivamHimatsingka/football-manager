@@ -12,6 +12,9 @@ final class LiveMatch: ObservableObject {
     @Published var paused = false
     @Published var autoSubs = false
     @Published var fast = false
+    @Published var talkResult: String?
+    @Published var pressResult: String?
+    var press: PressChoice?
     private var task: Task<Void, Never>?
 
     init(engine: MatchEngine, fixture: Fixture, userIsHome: Bool, store: GameStore) {
@@ -54,6 +57,23 @@ final class LiveMatch: ObservableObject {
         }
     }
     func resume() { phase = .live; paused = false }
+    func teamTalk(_ t: TeamTalk) {
+        guard talkResult == nil else { return }
+        let w = store.w
+        let favourite = w.teamRating(userTeam.clubId) >= w.teamRating(oppTeam.clubId)
+        var delta = 0.0
+        var reply = ""
+        switch t {
+        case .calm: delta = favourite ? 2 : 1; reply = "The players look composed."
+        case .motivate: delta = engine.rng.range(1, 5); reply = "The dressing room is fired up."
+        case .demand: delta = favourite ? engine.rng.range(-1, 4) : engine.rng.range(-4, 3); reply = delta > 0 ? "They respond to the challenge." : "Some players look tense."
+        case .relax: delta = favourite ? -1 : 3; reply = favourite ? "A few players seem a little too relaxed." : "The pressure is off – they look loose."
+        case .aggressive: delta = engine.rng.range(-3, 3); reply = delta > 0 ? "Real fire in their eyes." : "It rattled a few nerves."
+        }
+        for p in userTeam.pitch { engine.modify(userIsHome, p.id) { $0.morale = clamp($0.morale + delta * 2, 20, 100) } }
+        engine.invalidate()
+        talkResult = reply
+    }
     func skipToEnd() { fast = true; if phase == .halftime { resume() } else if phase == .preview { kickOff() } else { paused = false } }
     func setTactics(_ f: (inout Tactics) -> Void) {
         var t = userTeam.tactics; f(&t); engine.setTactics(userIsHome, t); tick += 1
@@ -117,6 +137,7 @@ struct MatchFlowView: View {
                         Text("Assistant: \(e.home.chemistry > 70 || e.away.chemistry > 70 ? "Our team spirit is good." : "We're still gelling as a unit.")").foregroundStyle(.secondary)
                     }
                 }
+                Panel(title: "Team talk") { HStack { if let r = match.talkResult { Text(r).foregroundStyle(Theme.accent) } else { ForEach(TeamTalk.allCases) { t in Button(t.rawValue) { match.teamTalk(t) } } }; Spacer() } }
                 HStack { Button("Edit tactics & lineup") { showTactics = true }; Spacer()
                     Button("Quick simulate") { store.quickSim(fixture.id) }
                     Button("Start match") { match.kickOff() }.buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction) }
@@ -249,7 +270,8 @@ struct MatchFlowView: View {
         let w = store.w
         let r = match.engine.buildReport(date: w.date)
         return VStack(spacing: 0) {
-            ScrollView { ReportBody(report: r, userClubId: w.userClubId).padding(16) }
+            ScrollView { VStack(alignment: .leading, spacing: 12) { ReportBody(report: r, userClubId: w.userClubId)
+                Panel(title: "Press conference", icon: "mic") { VStack(alignment: .leading, spacing: 8) { if let pr = match.pressResult { Text(pr).foregroundStyle(Theme.accent) } else { Text("The media want your reaction to the result.").font(.callout); HStack { ForEach(PressChoice.allCases) { c in Button(c.rawValue) { match.press = c; match.pressResult = c.reply } } } } } } }.padding(16) }
             Divider()
             HStack { Spacer(); Button("Continue") { store.finishLiveMatch() }.buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction) }.padding(12)
         }
@@ -316,4 +338,11 @@ struct MatchReportView: View {
             } else { EmptyNote(text: "No detailed report stored for this match."); Button("Close") { dismiss() } }
         }
     }
+}
+
+enum TeamTalk: String, CaseIterable, Identifiable { case calm = "Stay calm", motivate = "Motivate", demand = "Demand more", relax = "Relax them", aggressive = "Aggressive"; var id: String { rawValue } }
+enum PressChoice: String, CaseIterable, Identifiable {
+    case praise = "Praise the team", criticise = "Criticise the team", opposition = "Credit the opposition", blame = "Take the blame"
+    var id: String { rawValue }
+    var reply: String { switch self { case .praise: return "You praised the players."; case .criticise: return "You publicly criticised the performance."; case .opposition: return "You credited the opposition."; case .blame: return "You took the responsibility yourself." } }
 }

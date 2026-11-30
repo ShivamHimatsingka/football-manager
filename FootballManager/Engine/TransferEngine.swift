@@ -399,6 +399,35 @@ enum TransferEngine {
         }
     }
 
+    /// Keeps every AI squad playable (enough keepers and outfield cover) after retirements, sales and expiries.
+    static func ensureBalance(_ w: inout World) {
+        let need: [(Line, Int, [Position])] = [(.gk, 3, [.GK]), (.def, 8, [.CB, .CB, .RB, .LB]), (.mid, 8, [.CM, .CDM, .CAM, .CM]), (.att, 5, [.ST, .RW, .LW, .ST])]
+        for c in w.clubs.all {
+            let squad = w.squad(of: c.id).filter { $0.parentClubId == nil || $0.clubId == c.id }
+            if c.id == w.userClubId {
+                if squad.filter({ $0.position == .GK && $0.level != .youth }).count < 2 && w.rng.chance(0.5) {
+                    Inbox.send(&w, .staff, w.bestStaffName(c.id, .assistant), "We need a goalkeeper", "Boss, we only have \(squad.filter { $0.position == .GK }.count) goalkeeper(s) available. Please sign another one.", urgent: true)
+                }
+                continue
+            }
+            for (line, minCount, positions) in need {
+                var have = squad.filter { $0.position.line == line }.count
+                var k = 0
+                while have < minCount && k < 6 {
+                    let pos = positions[k % positions.count]; k += 1
+                    if let fa = w.players.dict.values.filter({ $0.clubId == -1 && !$0.retired && $0.position.line == line }).max(by: { $0.overall < $1.overall }) {
+                        _ = signFreeAgent(&w, clubId: c.id, playerId: fa.id, wage: Economy.demandedWage(fa, club: c, date: w.date), years: w.rng.int(1...3), signing: 0)
+                    } else {
+                        var p = PlayerFactory.make(world: &w, position: pos, target: clamp(w.teamRating(c.id) - 8, 38, 70), age: w.rng.int(18...30), clubId: c.id, level: .reserve)
+                        p.isReal = false; p.role = .backup
+                        w.players[p.id] = p
+                    }
+                    have += 1
+                }
+            }
+        }
+    }
+
     static func processInstalments(_ w: inout World) {
         for ins in w.instalments where ins.date <= w.date {
             Fin.post(&w, ins.from, .transferFees, ins.amount, ins.text)

@@ -115,7 +115,7 @@ struct PlayerDetailView: View {
                             HStack { PosTag(pos: p.position); Text(p.position.fullName); Text("• \(age) yrs • \(p.nationality) • \(p.foot.rawValue) foot • #\(p.shirt)").foregroundStyle(.secondary) }
                             HStack { if let c = w.clubs[p.clubId] { CrestView(club: c, size: 18); Text(c.name) } else { Text("Free agent") }
                                 if p.isOnLoan { Pill(text: "ON LOAN FROM \(w.clubShort(p.parentClubId ?? -1))", color: Theme.warn) }
-                                Pill(text: p.personality.rawValue.uppercased()); Pill(text: p.role.rawValue.uppercased(), color: Theme.accent) }
+                                Pill(text: p.personality.rawValue.uppercased()); Pill(text: p.role.rawValue.uppercased(), color: Theme.accent); if w.realMode && !p.isReal { Pill(text: "GENERATED ACADEMY PLAYER", color: Theme.warn) } else if w.realMode { Pill(text: "REAL PLAYER • ratings estimated", color: Theme.good) } }
                             Text(p.personality.blurb).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()

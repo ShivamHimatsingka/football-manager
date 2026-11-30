@@ -159,3 +159,52 @@ final class RealPlayerTests: XCTestCase {
         XCTAssertEqual(names.count, Set(names).count, "names unique")
     }
 }
+
+@MainActor
+final class RealWorldTests: XCTestCase {
+    func testRealWorldFullSeason() {
+        guard var w = RealWorld.newWorld(careerName: "r", managerName: "t", difficulty: .normal, seed: 4) else { return XCTFail("real_world.json missing") }
+        XCTAssertEqual(w.size(of: 1), 20); XCTAssertEqual(w.size(of: 2), 24)
+        XCTAssertTrue(w.clubs.all.contains { $0.name == "Arsenal" })
+        XCTAssertTrue(w.clubs.all.allSatisfy { c in w.squad(of: c.id).filter { $0.position == .GK }.count >= 2 })
+        let real = w.players.dict.values.filter { $0.isReal }.count
+        print("REAL WORLD:", w.clubs.count, "clubs,", real, "real players,", w.players.count - real, "generated fillers")
+        WorldGenerator.startCareer(&w, clubId: 3)
+        var n = 0
+        while w.season == 2026 && n < 500 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
+        XCTAssertEqual(w.season, 2027)
+        XCTAssertEqual(w.size(of: 1), 20); XCTAssertEqual(w.size(of: 2), 24)
+        XCTAssertEqual(w.history[0].table2.count, 24)
+        XCTAssertTrue(w.history[0].table1.allSatisfy { $0.played == 38 })
+    }
+}
+
+@MainActor
+final class RealWorldLongTests: XCTestCase {
+    func testThreeSeasonsMidSeasonStart() throws {
+        var w = RealWorld.newWorld(careerName: "r", managerName: "t", difficulty: .normal, seed: 8)!
+        XCTAssertEqual(w.date, GameDate(2026, 11, 30))
+        XCTAssertTrue(w.fixtures.filter { !$0.isFriendly }.allSatisfy { $0.date > w.date }, "no fixtures scheduled in the past")
+        WorldGenerator.startCareer(&w, clubId: 22)
+        var seasons = 0, n = 0
+        while seasons < 3 && n < 1500 {
+            n += 1
+            let s = w.season
+            if let f = w.todaysUserFixture() {
+                let eng = MatchService.makeEngine(&w, fixture: f, commentary: true)
+                eng.playToEnd(); MatchService.apply(&w, fixtureId: f.id, engine: eng)
+            }
+            _ = GameEngine.finishDay(&w)
+            if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) }
+            if w.season != s { seasons += 1; XCTAssertEqual(w.size(of: 1), 20); XCTAssertEqual(w.size(of: 2), 24)
+                XCTAssertTrue(w.fixtures.filter { !$0.isFriendly }.count > 0) }
+        }
+        XCTAssertEqual(seasons, 3)
+        XCTAssertTrue(w.players.dict.values.allSatisfy { $0.clubId == -1 || w.clubs[$0.clubId] != nil })
+        XCTAssertTrue(w.clubs.all.allSatisfy { $0.balance > -400_000_000 })
+        for c in w.clubs.all { XCTAssertGreaterThanOrEqual(w.squad(of: c.id).filter { $0.position == .GK }.count, 1, "\(c.name) has a goalkeeper") }
+        let d = try SaveManager.encode(w); let w2 = try SaveManager.decode(d)
+        XCTAssertEqual(w2.season, w.season); XCTAssertEqual(w2.realMode, true)
+        print("REAL 3 SEASONS OK, history:", w.history.map { "\($0.season): \(w.clubName($0.champion1))" })
+    }
+}

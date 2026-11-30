@@ -11,7 +11,7 @@ enum BoardEngine {
     }
 
     static func setObjectives(_ w: inout World, clubId: Int) {
-        let n = w.clubsPerDivision
+        let n = w.size(of: w.club(clubId).division)
         let r = expectedRank(w, clubId)
         let c = w.club(clubId)
         var objs: [Objective] = []
@@ -33,7 +33,7 @@ enum BoardEngine {
     }
 
     static func evaluate(_ w: World, _ o: Objective, clubId: Int, finalPos: Int) -> Bool {
-        let n = w.clubsPerDivision
+        let n = w.size(of: w.club(clubId).division)
         switch o.kind {
         case .winLeague: return finalPos == 1
         case .promotion: return finalPos <= promotionSlots(n)

@@ -63,6 +63,7 @@ struct NewCareerView: View {
     @State private var generating = false
     @State private var selected: Int?
     @State private var sortKey = 0
+    @State private var realMode = RealWorld.load() != nil
 
     var body: some View {
         HStack(spacing: 0) {
@@ -72,6 +73,7 @@ struct NewCareerView: View {
                 Form {
                     TextField("Career name", text: $careerName)
                     TextField("Manager name", text: $manager)
+                    Toggle("Real clubs & players (Premier League + Championship)", isOn: $realMode).onChange(of: realMode) { _, _ in regenerate() }
                     Picker("Starting season", selection: $season) { ForEach(2024...2032, id: \.self) { Text(Fmt.season($0)).tag($0) } }
                     Stepper("Clubs per division: \(perDiv)", value: $perDiv, in: 8...20, step: 2)
                     Picker("Difficulty", selection: $difficulty) { ForEach(Difficulty.allCases) { Text($0.rawValue).tag($0) } }
@@ -92,9 +94,9 @@ struct NewCareerView: View {
 
     func regenerate() {
         generating = true; selected = nil
-        let (cn, mn, s, p, d, sd) = (careerName, manager, season, perDiv, difficulty, seed)
+        let (cn, mn, s, p, d, sd, real) = (careerName, manager, season, perDiv, difficulty, seed, realMode)
         Task.detached(priority: .userInitiated) {
-            let w = WorldGenerator.newWorld(careerName: cn, managerName: mn, startSeason: s, clubsPerDivision: p, difficulty: d, seed: sd)
+            let w = (real ? RealWorld.newWorld(careerName: cn, managerName: mn, difficulty: d, seed: sd) : nil) ?? WorldGenerator.newWorld(careerName: cn, managerName: mn, startSeason: s, clubsPerDivision: p, difficulty: d, seed: sd)
             await MainActor.run { preview = w; generating = false }
         }
     }
@@ -146,7 +148,7 @@ struct NewCareerView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Owner: \(c.board.ownerName)").font(.callout)
                             Text(expectation(w, c, rank)).font(.callout.weight(.semibold))
-                            Text("Predicted finish: \(rank)\(BoardEngine.ordinal(rank)) of \(w.clubsPerDivision)").font(.caption).foregroundStyle(.secondary)
+                            Text("Predicted finish: \(rank)\(BoardEngine.ordinal(rank)) of \(w.size(of: c.division))").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Panel(title: "Key players") {
@@ -161,7 +163,7 @@ struct NewCareerView: View {
     }
 
     func expectation(_ w: World, _ c: Club, _ rank: Int) -> String {
-        let n = w.clubsPerDivision
+        let n = w.size(of: c.division)
         if c.division == 1 { return rank == 1 ? "Win the league" : (rank > n - 4 ? "Avoid relegation" : "Finish in the top \(max(2, rank))") }
         return rank <= BoardEngine.promotionSlots(n) ? "Win promotion" : "Finish in the top \(rank)"
     }

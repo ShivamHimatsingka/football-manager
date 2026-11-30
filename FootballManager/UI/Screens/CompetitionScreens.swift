@@ -4,7 +4,7 @@ struct LeagueTable: View {
     @EnvironmentObject var store: GameStore
     let division: Int
     var body: some View {
-        let w = store.w, t = w.table(division), n = w.clubsPerDivision
+        let w = store.w, t = w.table(division), n = w.size(of: division)
         let slots = BoardEngine.relegationSlots(n)
         VStack(spacing: 0) {
             HStack(spacing: 4) {

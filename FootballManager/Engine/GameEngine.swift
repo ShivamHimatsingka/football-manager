@@ -5,13 +5,16 @@ enum SeasonEngine {
         w.fixtures = []
         w.prizePaid = false
         w.seasonEnded = false
-        let start = FixtureGenerator.firstSaturday(onOrAfter: GameDate(w.season, 8, 8))
+        let seasonStart = GameDate(w.season, 8, 8)
+        let midSeason = w.date > seasonStart
+        let start = midSeason ? FixtureGenerator.firstSaturday(onOrAfter: w.date.adding(days: 3)) : FixtureGenerator.firstSaturday(onOrAfter: seasonStart)
         for d in [1, 2] {
             let rounds = FixtureGenerator.doubleRoundRobin(w.clubIds(inDivision: d), rng: &w.rng)
             for (r, pairs) in rounds.enumerated() {
                 // short winter break after the first half
                 let extra = r >= rounds.count / 2 ? 14 : 0
-                let date = start.adding(days: r * 7 + extra)
+                // mid-season starts squeeze two rounds per week (Saturday + Wednesday) to finish before summer
+                let date = midSeason ? start.adding(days: (r / 2) * 7 + (r % 2) * 4) : start.adding(days: r * 7 + extra)
                 for (h, a) in pairs {
                     w.fixtures.append(Fixture(id: w.nextFixtureId, season: w.season, division: d, round: r + 1, date: date, home: h, away: a))
                     w.nextFixtureId += 1
@@ -19,7 +22,7 @@ enum SeasonEngine {
             }
         }
         // pre-season friendlies
-        for week in 0..<2 {
+        for week in 0..<(midSeason ? 0 : 2) {
             var ids = w.clubs.all.map { $0.id }
             for i in stride(from: ids.count - 1, to: 0, by: -1) { ids.swapAt(i, w.rng.int(0...i)) }
             let date = GameDate(w.season, 7, 15 + week * 7)
@@ -44,8 +47,8 @@ enum SeasonEngine {
             for (i, row) in table.enumerated() {
                 let pos = i + 1
                 let prize: Int
-                if d == 1 { prize = (n - pos + 1) * 450_000 + (pos == 1 ? 3_000_000 : 0) }
-                else { prize = (n - pos + 1) * 80_000 + (pos <= BoardEngine.promotionSlots(n) ? 500_000 : 0) }
+                if d == 1 { prize = (table.count - pos + 1) * 450_000 + (pos == 1 ? 3_000_000 : 0) }
+                else { prize = (table.count - pos + 1) * 80_000 + (pos <= BoardEngine.promotionSlots(n) ? 500_000 : 0) }
                 Fin.post(&w, row.clubId, .prizeMoney, Int(Double(prize) * w.incomeFactor(row.clubId)), "League prize money (\(pos)\(BoardEngine.ordinal(pos)))")
             }
         }
@@ -169,6 +172,7 @@ enum SeasonEngine {
         BoardEngine.setObjectives(&w, clubId: uid)
         for pid in w.players.dict.keys { w.players[pid]!.stats = PlayerStats(); w.players[pid]!.fitness = 100 }
         Development.trimSquads(&w)
+        TransferEngine.ensureBalance(&w)
         scheduleSeason(&w)
         w.reports = []
         let oc = w.club(uid)
@@ -243,6 +247,7 @@ enum GameEngine {
         Development.monthly(&w)
         BoardEngine.aiMonthly(&w)
         TransferEngine.refillStaff(&w)
+        TransferEngine.ensureBalance(&w)
         if w.date.month != 7 { BoardEngine.monthlyReview(&w) }
         for c in w.clubs.all where c.id != w.userClubId {
             // AI stat pressure: small chance to list surplus players

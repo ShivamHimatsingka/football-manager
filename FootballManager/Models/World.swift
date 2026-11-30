@@ -229,9 +229,11 @@ struct World: Codable {
     var daysSinceAutosave = 0
     var pendingAwards: [AwardEntry] = []
     var usedNames: Set<String> = []
+    var realMode = false
     var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
+    func size(of division: Int) -> Int { clubs.dict.values.filter { $0.division == division }.count }
     func club(_ id: Int) -> Club { clubs[id]! }
     func clubName(_ id: Int) -> String { clubs[id]?.name ?? "Free Agent" }
     func clubShort(_ id: Int) -> String { clubs[id]?.shortName ?? "FA" }
