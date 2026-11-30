@@ -89,6 +89,7 @@ struct MatchFlowView: View {
     @ObservedObject var match: LiveMatch
     @State private var showTactics = false
     @State private var outId: Int?
+    @State private var expanded = false
     var body: some View {
         let e = match.engine
         VStack(spacing: 0) {
@@ -159,8 +160,18 @@ struct MatchFlowView: View {
     var live: some View {
         let e = match.engine
         _ = match.tick
-        return HStack(spacing: 0) {
+        if expanded {
+            return AnyView(VStack(spacing: 0) {
+                MatchVisualPanel(match: match, expanded: $expanded).padding(10)
+                HStack { Button(match.paused && match.phase == .live ? "Resume" : "Pause") { if match.phase == .live { match.paused.toggle() } }.disabled(match.phase == .halftime)
+                    Button("Skip to end") { match.skipToEnd() }
+                    if match.phase == .halftime { Button("Start second half") { match.resume() }.buttonStyle(.borderedProminent) }
+                    Spacer(); if let l = e.events.last { Text("\(l.label) \(l.text)").font(.callout).lineLimit(1) } }.padding(10).background(Theme.panel)
+            })
+        }
+        return AnyView(HStack(spacing: 0) {
             VStack(spacing: 0) {
+                MatchVisualPanel(match: match, expanded: $expanded).frame(height: 300).padding(8)
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 4) {
@@ -187,7 +198,7 @@ struct MatchFlowView: View {
             statsPanel(e).frame(width: 300)
             Divider()
             controls(e).frame(width: 330)
-        }
+        })
     }
 
     func commentaryRow(_ ev: MatchEvent) -> some View {

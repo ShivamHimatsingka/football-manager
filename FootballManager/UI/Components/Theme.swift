@@ -30,10 +30,26 @@ struct Shield: Shape {
     }
 }
 
+enum LogoCache {
+    static var cache: [String: NSImage?] = [:]
+    static func image(_ name: String) -> NSImage? {
+        if let c = cache[name] { return c }
+        let u = RealPlayers.photosDir.deletingLastPathComponent().appendingPathComponent("Logos/\(name).png")
+        let img = NSImage(contentsOf: u)
+        cache[name] = img
+        return img
+    }
+}
+
 struct CrestView: View {
     let club: Club
     var size: CGFloat = 32
     var body: some View {
+        if let img = LogoCache.image(club.name) {
+            Image(nsImage: img).resizable().scaledToFit().frame(width: size, height: size * 1.1)
+        } else { drawn }
+    }
+    @ViewBuilder var drawn: some View {
         let a = Theme.color(club.colorA), b = Theme.color(club.colorB)
         ZStack {
             Shield().fill(a)

@@ -79,6 +79,10 @@ final class MatchEngine {
     var attendance: Int
     var halfTimeReached = false
     var intensityFactor = 1.0
+    var ballHome = true          // which team has the ball (for visualisation)
+    var ballDepth = 0.5          // 0 = own goal ... 1 = opposition goal, from the possessing team's view
+    var ballLat = 0.5
+    var flash: MatchEventType?
 
     var totalMinutes: Int { 90 + s1 + s2 }
     var firstHalfEnd: Int { 45 + s1 }
@@ -262,7 +266,14 @@ final class MatchEngine {
         if homeBall { home.stats.passes += np; home.stats.passesCompleted += Int(Double(np) * baseAcc) }
         else { away.stats.passes += np; away.stats.passesCompleted += Int(Double(np) * baseAcc) }
         // attack opportunity
-        if rng.chance(0.31 * tempo * ratio) { attackSequence(homeBall: homeBall, ratio: ratio) }
+        ballHome = homeBall
+        let evBefore = events.count
+        let want = 0.42 + 0.22 * (ratio - 1) + (attTeam.tactics.mentality.rawValue > 0 ? 0.05 : 0)
+        ballDepth = clamp(ballDepth * 0.55 + want * 0.45 + rng.gauss(0, 0.07), 0.12, 0.8)
+        ballLat = clamp(ballLat * 0.5 + 0.25 + rng.double() * 0.5, 0.08, 0.92)
+        flash = nil
+        if rng.chance(0.31 * tempo * ratio) { attackSequence(homeBall: homeBall, ratio: ratio); ballDepth = 0.9 }
+        if events.count > evBefore, let e = events.last(where: { $0.type == .goal || $0.type == .penaltyGoal || $0.type == .save || $0.type == .shotOff || $0.type == .red || $0.type == .yellow }) { flash = e.type; if e.type == .goal || e.type == .penaltyGoal { ballDepth = 1.0; ballLat = 0.5 } }
         // fouls, offsides, injuries, cards handled per minute
         miscEvents(homeBall: homeBall)
         // energy
