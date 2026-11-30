@@ -57,7 +57,7 @@ final class ScreenshotTests: XCTestCase {
         w2.contentView = h2; w2.orderFrontRegardless()
         snap(h2, "R_Match2D")
         func find(_ v: NSView) -> SCNView? { if let s = v as? SCNView { return s }; for c in v.subviews { if let f = find(c) { return f } }; return nil }
-        for (name, mode) in [("broadcast", CamMode.broadcast), ("endzone", CamMode.endZone), ("tactical", CamMode.tactical)] {
+        for (name, mode) in [("broadcast", CamMode.broadcast), ("endzone", CamMode.endZone), ("tactical", CamMode.tactical), ("touchline", CamMode.touchline)] {
             let h3 = NSHostingView(rootView: MatchPitch3D(match: lm, camMode: mode).frame(width: 1400, height: 800))
             let w3 = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
             w3.contentView = h3; w3.orderFrontRegardless()

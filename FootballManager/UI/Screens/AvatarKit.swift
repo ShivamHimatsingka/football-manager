@@ -196,7 +196,7 @@ final class AvatarKit {
     static let skinTints: [NSColor] = [NSColor(calibratedRed: 1, green: 1, blue: 1, alpha: 1), NSColor(calibratedRed: 0.97, green: 0.88, blue: 0.80, alpha: 1), NSColor(calibratedRed: 0.86, green: 0.70, blue: 0.56, alpha: 1),
                                        NSColor(calibratedRed: 0.68, green: 0.48, blue: 0.34, alpha: 1), NSColor(calibratedRed: 0.5, green: 0.34, blue: 0.23, alpha: 1), NSColor(calibratedRed: 0.36, green: 0.24, blue: 0.17, alpha: 1)]
 
-    func instantiate(kitA: NSColor, kitB: NSColor, skin: Int, hair: NSColor, beard: Int, bald: Bool, boot: NSColor, height: CGFloat, shirtTex: NSImage? = nil, skinColor: NSColor? = nil, number: Int = 0, surname: String = "", numColor: NSColor = .white) -> Instance {
+    func instantiate(kitA: NSColor, kitB: NSColor, skin: Int, hair: NSColor, beard: Int, bald: Bool, boot: NSColor, height: CGFloat, shirtTex: NSImage? = nil, skinColor: NSColor? = nil, number: Int = 0, surname: String = "", numColor: NSColor = .white, hairStyle: Int = 1, bodyW: CGFloat = 1, headScale: SIMD3<Float> = SIMD3<Float>(1, 1, 1), sockColor: NSColor? = nil, skinGarment: NSColor? = nil) -> Instance {
         let root = SCNNode()
         var sn: [SCNNode] = []
         for i in 0..<names.count { let n = SCNNode(); n.name = names[i]; n.simdPosition = restT[i]; n.simdOrientation = restR[i]; n.simdScale = restS[i]; sn.append(n) }
@@ -228,9 +228,9 @@ final class AvatarKit {
             switch role {
             case "jersey": if let t = shirtTex { m.diffuse.contents = t; m.diffuse.wrapS = .repeat; m.diffuse.wrapT = .repeat } else { m.diffuse.contents = kitA }; m.roughness.contents = 0.8
             case "shorts": m.diffuse.contents = kitB; m.roughness.contents = 0.8
-            case "socks": m.diffuse.contents = kitA; m.roughness.contents = 0.85
+            case "socks": m.diffuse.contents = sockColor ?? kitA; m.roughness.contents = 0.85
             case "boots": m.diffuse.contents = boot; m.roughness.contents = 0.35; m.metalness.contents = 0.1
-            default: m.diffuse.contents = skinColor ?? NSColor(calibratedRed: 0.85, green: 0.68, blue: 0.55, alpha: 1); m.roughness.contents = 0.6
+            default: m.diffuse.contents = skinGarment ?? skinColor ?? NSColor(calibratedRed: 0.85, green: 0.68, blue: 0.55, alpha: 1); m.roughness.contents = 0.6
             }
             return m
         }
@@ -253,10 +253,21 @@ final class AvatarKit {
             let holder = sn[pr.node]; let mesh = SCNNode(geometry: geo); mesh.skinner = skinner; mesh.name = "mesh\(pr.node)"
             holder.addChildNode(mesh)
         }
-        if !bald, let hi = index["Head"] {
-            let hairMat = SCNMaterial(); hairMat.lightingModel = .physicallyBased; hairMat.diffuse.contents = hair; hairMat.roughness.contents = 0.85
-            let cap = SCNSphere(radius: 0.112); cap.segmentCount = 32; cap.firstMaterial = hairMat
-            let hn = SCNNode(geometry: cap); hn.position = SCNVector3(0, 0.13, -0.012); hn.scale = SCNVector3(0.95, 0.74, 1.04); sn[hi].addChildNode(hn)
+        if let hi = index["Head"] {
+            sn[hi].scale = SCNVector3(CGFloat(headScale.x), CGFloat(headScale.y), CGFloat(headScale.z))
+            if !bald && hairStyle != 0 {
+                let hm = SCNMaterial(); hm.lightingModel = .physicallyBased; hm.diffuse.contents = hair; hm.roughness.contents = 0.85
+                func ball(_ r: CGFloat, _ pos: SCNVector3, _ sc: SCNVector3) { let g = SCNSphere(radius: r); g.segmentCount = 28; g.firstMaterial = hm; let n = SCNNode(geometry: g); n.position = pos; n.scale = sc; sn[hi].addChildNode(n) }
+                switch hairStyle {
+                case 2: ball(0.108, SCNVector3(0, 0.128, -0.01), SCNVector3(0.95, 0.62, 1.03))                            // buzz cut
+                case 3: for k in 0..<9 { let a = Double(k) / 9 * 2 * .pi; ball(0.05, SCNVector3(CGFloat(cos(a)) * 0.075, 0.18 + CGFloat(k % 2) * 0.012, CGFloat(sin(a)) * 0.07 - 0.01), SCNVector3(1, 1, 1)) }; ball(0.07, SCNVector3(0, 0.2, -0.01), SCNVector3(1, 0.8, 1))   // curls
+                case 4: ball(0.165, SCNVector3(0, 0.15, -0.02), SCNVector3(1.0, 0.92, 1.0))                                   // afro
+                case 5: ball(0.114, SCNVector3(0, 0.13, -0.015), SCNVector3(0.97, 0.78, 1.06)); let tail = SCNCapsule(capRadius: 0.05, height: 0.3); tail.firstMaterial = hm; let tn = SCNNode(geometry: tail); tn.position = SCNVector3(0, 0.0, -0.1); sn[hi].addChildNode(tn)   // long hair
+                case 6: ball(0.112, SCNVector3(0, 0.13, -0.012), SCNVector3(0.95, 0.74, 1.04)); ball(0.05, SCNVector3(0, 0.2, -0.07), SCNVector3(1, 1, 1))      // bun
+                case 7: ball(0.112, SCNVector3(0, 0.13, -0.012), SCNVector3(0.95, 0.74, 1.04)); ball(0.06, SCNVector3(0.02, 0.19, 0.05), SCNVector3(1.2, 0.55, 0.9))   // slicked quiff
+                default: ball(0.112, SCNVector3(0, 0.13, -0.012), SCNVector3(0.95, 0.74, 1.04))                           // short
+                }
+            }
         }
         if number > 0 {
             let chestY = CGFloat(P("Spine1").y)
@@ -266,7 +277,7 @@ final class AvatarKit {
             let nnn = SCNNode(geometry: nameP); nnn.position = SCNVector3(0, chestY + 0.17, -0.118); nnn.eulerAngles.y = .pi; root.addChildNode(nnn)
         }
         let k = CGFloat(1.8) * height / CGFloat(max(0.5, maxY - minY))
-        root.scale = SCNVector3(k, k, k); root.position.y = CGFloat(-minY) * k
+        root.scale = SCNVector3(k * bodyW, k, k * bodyW); root.position.y = CGFloat(-minY) * k
         let wrap = SCNNode(); wrap.addChildNode(root)
         return Instance(kit: self, wrap: wrap, nodes: sn)
     }

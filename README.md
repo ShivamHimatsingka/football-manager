@@ -8,7 +8,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Install (macOS 14 Sonoma or newer, Apple silicon or Intel)
 
-1. Download **FootballManager-0.0.8-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.9-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into your **Applications** folder.
 3. The app is ad-hoc signed (not notarised). The first time, **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -36,6 +36,9 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ### Saves and settings
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Settings (appearance, currency, date format, difficulty, match speed, autosave) are on the Settings screen.
+
+## The 3D match scene
+A floodlit stadium with a seated crowd that bobs, rolls a wave and jumps on goals, waving fan flags, camera flashes and flares; the **referee** who follows play, two **assistant referees** tracking the offside line (the flag goes up on offside), both **managers** pacing the technical areas, **dugouts** with seated substitutes and warming-up subs jogging the touchline, corner flags and markings. Cameras: Broadcast, Behind goal, Touchline (shows benches), Tactical, Free orbit.
 
 ## Realistic 3D players
 `python3 tools/fetch_assets.py` also downloads `avatar.glb` (the open Ready Player Me sample human: real face, eyes, hands, skin tones) which the game skins and dresses in each club's kit (jersey with the club's pattern, shirt number and surname, shorts, socks, boots). Skin tone, hair colour and beard follow each player. Without it the game uses simpler built-in figures.
