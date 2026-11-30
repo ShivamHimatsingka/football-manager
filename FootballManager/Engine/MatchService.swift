@@ -238,7 +238,14 @@ enum MatchService {
             w.reports.append(report)
             if w.reports.count > 120 { w.reports.removeFirst(w.reports.count - 120) }
         }
-        if f.involves(w.userClubId) && !f.isFriendly { w.matchesPlayedByUser += 1 }
+        if f.involves(w.userClubId) && !f.isFriendly {
+            w.matchesPlayedByUser += 1
+            var ms = w.managerStats ?? ManagerStats()
+            let (gf, ga) = f.home == w.userClubId ? (f.hg, f.ag) : (f.ag, f.hg)
+            ms.matches += 1; ms.goalsFor += gf; ms.goalsAgainst += ga
+            if gf > ga { ms.wins += 1 } else if gf == ga { ms.draws += 1 } else { ms.losses += 1 }
+            w.managerStats = ms
+        }
         MatchNews.afterMatch(&w, f, report)
     }
 }

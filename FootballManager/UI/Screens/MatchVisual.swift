@@ -722,9 +722,8 @@ struct MatchPitch3D: NSViewRepresentable {
                 default: NSRect(x: 0, y: 214, width: 256, height: 42).fill()
                 }
             }
-            NSColor.black.withAlphaComponent(0.1).setFill()
-            var g = SystemRandomNumberGenerator()
-            for _ in 0..<2500 { NSRect(x: CGFloat.random(in: 0...256, using: &g), y: CGFloat.random(in: 0...256, using: &g), width: 2, height: 2).fill() }   // fabric weave
+            NSGradient(colors: [NSColor.black.withAlphaComponent(0.0), NSColor.black.withAlphaComponent(0.16)])?.draw(in: NSRect(origin: .zero, size: s), angle: 270)      // soft fabric shading, hem darker
+            NSGradient(colors: [NSColor.white.withAlphaComponent(0.04), NSColor.clear, NSColor.black.withAlphaComponent(0.05)])?.draw(in: NSRect(origin: .zero, size: s), angle: 0)
             return true
         }
     }
@@ -892,6 +891,19 @@ struct MatchPitch3D: NSViewRepresentable {
 }
 
 extension MatchVisualPanel {
+    @ViewBuilder var eventBanner: some View {
+        let e = match.engine
+        if let ev = e.events.last(where: { [.yellow, .red, .sub, .injury, .penaltyMiss].contains($0.type) }), e.minute - ev.minute <= 1 {
+            let tint: Color = ev.type == .yellow ? .yellow : (ev.type == .red ? Theme.bad : (ev.type == .sub ? Theme.accent : (ev.type == .injury ? Theme.warn : .white)))
+            let title = ev.type == .yellow ? "YELLOW CARD" : (ev.type == .red ? "RED CARD" : (ev.type == .sub ? "SUBSTITUTION" : (ev.type == .injury ? "INJURY" : "PENALTY MISSED")))
+            VStack { HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: ev.type == .yellow || ev.type == .red ? 14 : 5, height: 26)
+                VStack(alignment: .leading, spacing: 0) { Text(title).font(.system(size: 10, weight: .heavy)).tracking(2).foregroundStyle(tint); Text(ev.text).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
+                Text(ev.label).font(.system(size: 12, weight: .bold).monospacedDigit()).foregroundStyle(.secondary)
+            }.padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 8)).shadow(radius: 8)
+                Spacer() }.padding(.top, 46).allowsHitTesting(false).transition(.move(edge: .top).combined(with: .opacity)).animation(.easeOut(duration: 0.25), value: ev.id)
+        }
+    }
     @ViewBuilder var goalCard: some View {
         let e = match.engine
         if let ev = e.events.last(where: { $0.type == .goal || $0.type == .penaltyGoal }), e.minute - ev.minute <= 2, !e.finished || e.minute - ev.minute <= 2,
@@ -917,6 +929,7 @@ struct MatchVisualPanel: View {
         ZStack(alignment: .topTrailing) {
             Group { if mode == 0 { MatchPitch2D(match: match) } else { MatchPitch3D(match: match, camMode: cam).clipShape(RoundedRectangle(cornerRadius: 6)) } }
             goalCard
+            eventBanner
             HStack(spacing: 6) {
                 if mode == 1 { Picker("", selection: $cam) { ForEach(CamMode.allCases, id: \.rawValue) { Text($0.label).tag($0) } }.frame(width: 130).labelsHidden() }
                 Picker("", selection: $mode) { Text("2D").tag(0); Text("3D").tag(1) }.pickerStyle(.segmented).frame(width: 90)

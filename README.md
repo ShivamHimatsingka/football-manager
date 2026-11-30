@@ -8,7 +8,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Install (macOS 14 Sonoma or newer, Apple silicon or Intel)
 
-1. Download **FootballManager-0.0.10-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.11-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into your **Applications** folder.
 3. The app is ad-hoc signed (not notarised). The first time, **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -36,6 +36,9 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ### Saves and settings
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Settings (appearance, currency, date format, difficulty, match speed, autosave) are on the Settings screen.
+
+## Broadcast graphics & career stats
+Cards, substitutions, injuries and missed penalties pop up as broadcast-style banners in the 3D view alongside the goal card. **History → Manager career** tracks your matches, W-D-L, win rate, goals, titles, promotions and sackings across clubs.
 
 ## Photographic lighting & pitch
 `fetch_assets.py` also downloads a CC0 night HDRI and real grass scans (Poly Haven) used for reflections, ambient light and blade-level pitch detail.

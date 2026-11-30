@@ -105,6 +105,10 @@ enum SeasonEngine {
         let uid = w.userClubId
         let upos = positions[uid] ?? 1
         let (met, tot) = BoardEngine.seasonReview(&w, pos: upos)
+        var ms = w.managerStats ?? ManagerStats()
+        if upos == 1 && w.club(uid).division == 1 { ms.titles += 1 }
+        if promoted.contains(uid) { ms.promotions += 1 }
+        w.managerStats = ms
         SponsorEngine.seasonEndBonuses(&w, pos: positions, promoted: Set(promoted), relegatedSet: Set(relegated), wins: wins, points: pts)
         let awardsList = w.pendingAwards.isEmpty ? awards(&w) : w.pendingAwards
         w.history.append(SeasonSummary(season: w.season, champion1: t1.first?.clubId ?? 0, runnerUp1: t1.dropFirst().first?.clubId ?? 0, champion2: t2.first?.clubId ?? 0, runnerUp2: t2.dropFirst().first?.clubId ?? 0,

@@ -231,6 +231,7 @@ struct World: Codable {
     var pendingAwards: [AwardEntry] = []
     var usedNames: Set<String> = []
     var realMode = false
+    var managerStats: ManagerStats? = nil
     var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
@@ -298,6 +299,11 @@ struct World: Codable {
     mutating func newStaffId() -> Int { defer { nextStaffId += 1 }; return nextStaffId }
     mutating func newMessageId() -> Int { defer { nextMessageId += 1 }; return nextMessageId }
     mutating func newOfferId() -> Int { defer { nextOfferId += 1 }; return nextOfferId }
+}
+
+struct ManagerStats: Codable {
+    var matches = 0, wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0, titles = 0, promotions = 0, sackings = 0, cupsAndAwards = 0
+    var winRate: Double { matches > 0 ? Double(wins) / Double(matches) : 0 }
 }
 
 struct SaveMeta: Codable, Identifiable {

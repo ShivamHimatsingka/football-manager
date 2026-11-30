@@ -150,6 +150,13 @@ struct HistoryView: View {
         let w = store.w
         VStack(alignment: .leading, spacing: 10) {
             ScreenHeader(title: "History", subtitle: "Champions, tables, promotions and awards from every completed season")
+            let ms = w.managerStats ?? ManagerStats()
+            Panel(title: "Manager career – \(w.managerName)", icon: "person.text.rectangle") {
+                HStack(spacing: 18) {
+                    StatTile(title: "Matches", value: "\(ms.matches)"); StatTile(title: "W-D-L", value: "\(ms.wins)-\(ms.draws)-\(ms.losses)"); StatTile(title: "Win rate", value: Fmt.pct(ms.winRate))
+                    StatTile(title: "Goals", value: "\(ms.goalsFor):\(ms.goalsAgainst)"); StatTile(title: "League titles", value: "\(ms.titles)", color: Theme.gold); StatTile(title: "Promotions", value: "\(ms.promotions)"); StatTile(title: "Sackings", value: "\(ms.sackings)", color: ms.sackings > 0 ? Theme.bad : .primary)
+                }
+            }
             if w.history.isEmpty { EmptyNote(text: "No seasons completed yet. History is recorded at the end of each season.") }
             else {
                 HSplitView {

@@ -165,16 +165,16 @@ final class AvatarKit {
             let f = t * Float(names.count - 1); let i = min(names.count - 2, Int(f)); let w = f - Float(i)
             return [(names[i], 1 - w), (names[i + 1], w)]
         }
-        let jerseyUV: (simd_float3) -> CGPoint = { p in CGPoint(x: CGFloat(0.5 + p.x / (0.5 * H)), y: CGFloat((p.y - (self.P("Hips").y - 0.05)) / 0.5)) }
+        let jerseyUV: (simd_float3) -> CGPoint = { p in CGPoint(x: CGFloat(0.5 + p.x / 0.40), y: CGFloat((p.y - (self.P("Hips").y - 0.05)) / 0.5)) }
         let flat: (simd_float3) -> CGPoint = { _ in CGPoint(x: 0.5, y: 0.5) }
         let hips = P("Hips"), neck = P("Neck"), spine2 = P("Spine2")
         // jersey body
         tube(role: "jersey", from: hips + simd_float3(0, -0.06, 0), to: simd_float3(spine2.x, neck.y - 0.045, spine2.z), rings: 12,
-             radii: { t in (lerp(0.168, 0.19, sin(t * .pi * 0.9)), lerp(0.098, 0.112, sin(t * .pi * 0.9))) }, ref: simd_float3(1, 0, 0),
+             radii: { t in (lerp(0.158, 0.186, sin(t * .pi * 0.9)), lerp(0.094, 0.108, sin(t * .pi * 0.9))) }, ref: simd_float3(1, 0, 0),
              weights: { t in blend(["Hips", "Spine", "Spine1", "Spine2"], t) }, uv: jerseyUV)
         for side in ["Left", "Right"] {
             let sh = P(side + "Arm"), el = P(side + "ForeArm"); let dir = simd_normalize(el - sh)
-            tube(role: "jersey", from: sh - dir * 0.04, to: sh + (el - sh) * 0.46, rings: 6, radii: { t in (lerp(0.07, 0.058, t), lerp(0.07, 0.058, t)) }, ref: simd_float3(0, 1, 0),
+            tube(role: "sleeve", from: sh - dir * 0.04, to: sh + (el - sh) * 0.46, rings: 6, radii: { t in (lerp(0.07, 0.058, t), lerp(0.07, 0.058, t)) }, ref: simd_float3(0, 1, 0),
                  weights: { t in t < 0.25 ? [(side + "Arm", 0.7), ("Spine2", 0.3)] : [(side + "Arm", 1)] }, uv: { _ in CGPoint(x: 0.03, y: 0.5) })
             // shorts leg, bare thigh, sock, boot
             let up = P(side + "UpLeg"), kn = P(side + "Leg"), ft = P(side + "Foot")
@@ -188,8 +188,15 @@ final class AvatarKit {
             tube(role: "boots", from: heel, to: toe, rings: 7, radii: { t in (lerp(0.048, 0.042, t) * (t > 0.85 ? 0.7 : 1), lerp(0.05, 0.034, t) * (t > 0.9 ? 0.6 : 1)) }, ref: simd_float3(0, 1, 0),
                  weights: { _ in [(side + "Foot", 1)] }, uv: flat)
         }
+        // collar and sleeve cuffs in the secondary colour
+        tube(role: "collar", from: simd_float3(spine2.x, neck.y - 0.07, spine2.z), to: simd_float3(spine2.x, neck.y - 0.03, spine2.z), rings: 3, radii: { t in (lerp(0.092, 0.07, t), lerp(0.085, 0.066, t)) }, ref: simd_float3(1, 0, 0),
+             weights: { t in [("Spine2", 1 - t), ("Neck", t)] }, uv: flat)
+        for side in ["Left", "Right"] {
+            let sh = P(side + "Arm"), el = P(side + "ForeArm")
+            tube(role: "collar", from: sh + (el - sh) * 0.40, to: sh + (el - sh) * 0.47, rings: 3, radii: { _ in (0.064, 0.064) }, ref: simd_float3(0, 1, 0), weights: { _ in [(side + "Arm", 1)] }, uv: flat)
+        }
         // pelvis band of the shorts
-        tube(role: "shorts", from: hips + simd_float3(0, -0.02, 0), to: hips + simd_float3(0, -0.2, 0), rings: 5, radii: { t in (lerp(0.172, 0.178, t), lerp(0.108, 0.116, t)) }, ref: simd_float3(1, 0, 0),
+        tube(role: "shorts", from: hips + simd_float3(0, -0.02, 0), to: hips + simd_float3(0, -0.2, 0), rings: 5, radii: { t in (lerp(0.160, 0.168, t), lerp(0.100, 0.108, t)) }, ref: simd_float3(1, 0, 0),
              weights: { _ in [("Hips", 1)] }, uv: flat)
     }
 
@@ -228,6 +235,8 @@ final class AvatarKit {
             switch role {
             case "jersey": if let t = shirtTex { m.diffuse.contents = t; m.diffuse.wrapS = .repeat; m.diffuse.wrapT = .repeat } else { m.diffuse.contents = kitA }; m.roughness.contents = 0.8
             case "shorts": m.diffuse.contents = kitB; m.roughness.contents = 0.8
+            case "collar": m.diffuse.contents = kitB; m.roughness.contents = 0.7
+            case "sleeve": m.diffuse.contents = kitA; m.roughness.contents = 0.8
             case "socks": m.diffuse.contents = sockColor ?? kitA; m.roughness.contents = 0.85
             case "boots": m.diffuse.contents = boot; m.roughness.contents = 0.35; m.metalness.contents = 0.1
             default: m.diffuse.contents = skinGarment ?? skinColor ?? NSColor(calibratedRed: 0.85, green: 0.68, blue: 0.55, alpha: 1); m.roughness.contents = 0.6

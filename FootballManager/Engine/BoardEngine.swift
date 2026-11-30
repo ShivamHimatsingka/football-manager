@@ -152,6 +152,7 @@ enum BoardEngine {
     static func dismiss(_ w: inout World, reason: String) {
         let uid = w.userClubId
         w.phase = .dismissed
+        var ms = w.managerStats ?? ManagerStats(); ms.sackings += 1; w.managerStats = ms
         let myRep = w.club(uid).reputation
         let others = w.clubs.all.filter { $0.id != uid && $0.reputation <= myRep + 4 }.sorted { $0.reputation > $1.reputation }
         var offers = Array(others.prefix(6).map { $0.id })
