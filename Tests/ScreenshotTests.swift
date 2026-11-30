@@ -44,7 +44,8 @@ final class ScreenshotTests: XCTestCase {
             let w3 = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
             w3.contentView = h3; w3.orderFrontRegardless()
             h3.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(3.0))
+            if mode == .broadcast { for _ in 0..<10 { for _ in 0..<2 { lm.engine.autoManage(isHome: true); lm.engine.autoManage(isHome: false); lm.engine.step() }; lm.tick += 1; RunLoop.current.run(until: Date().addingTimeInterval(0.28)) } }
+            RunLoop.current.run(until: Date().addingTimeInterval(1.0))
             if let sv = find(h3) {
                 let img = sv.snapshot()
                 if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: "/tmp/fm_shots/R3D_\(name).png")) }

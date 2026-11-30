@@ -91,7 +91,7 @@ enum CamMode: Int, CaseIterable { case broadcast, endZone, tactical, free
 }
 
 final class Stage3D: NSObject, SCNSceneRendererDelegate {
-    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1; var model = false; var clip = ""; var charRoot: SCNNode? = nil; var dive: Double = 1 }
+    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1; var mIdle = 0.0; var mWalk = 0.0; var mRun = 0.0; var model = false; var clip = ""; var charRoot: SCNNode? = nil; var dive: Double = 1 }
     var runners: [Int: Runner] = [:]
     var targets: [Int: SCNVector3] = [:]
     var ballNode = SCNNode(); var ballSpin = SCNNode(); var ballTarget = SCNVector3(0, 0.22, 0)
@@ -111,11 +111,12 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
     let L = 105.0, W = 68.0
     func aim(_ p: SCNVector3) { camNode.look(at: p, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)) }
 
+    static let dotImage: NSImage = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { r in NSColor.white.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2)).fill(); return true }
     func confetti(at p: SCNVector3, colors: [NSColor]) {
         guard let scene = scene else { return }
         for c in colors {
             let ps = SCNParticleSystem(); ps.birthRate = 420; ps.emissionDuration = 1.2; ps.loops = false; ps.particleLifeSpan = 3; ps.particleLifeSpanVariation = 1
-            ps.particleSize = 0.045; ps.particleSizeVariation = 0.02; ps.particleColor = c; ps.particleVelocity = 9; ps.particleVelocityVariation = 5; ps.acceleration = SCNVector3(0, -5.5, 0)
+            ps.particleSize = 0.06; ps.particleSizeVariation = 0.025; ps.particleImage = Stage3D.dotImage; ps.particleColor = c; ps.particleVelocity = 9; ps.particleVelocityVariation = 5; ps.acceleration = SCNVector3(0, -5.5, 0)
             ps.spreadingAngle = 70; ps.emittingDirection = SCNVector3(0, 1, 0); ps.isAffectedByGravity = false; ps.blendMode = .alpha
             let n = SCNNode(); n.position = SCNVector3(p.x, 2.2, p.z); n.addParticleSystem(ps); scene.rootNode.addChildNode(n)
             n.runAction(.sequence([.wait(duration: 6), .removeFromParentNode()]))
@@ -169,6 +170,23 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
             run.body.position.y = CGFloat(abs(sin(run.phase)) * 0.05 * min(1, moved))
             if let c = celebrate, c == run.home { run.armL.eulerAngles.x = CGFloat.pi * 0.95; run.armR.eulerAngles.x = CGFloat.pi * 0.95; run.elbL.eulerAngles.x = 0; run.elbR.eulerAngles.x = 0; run.node.position.y = CGFloat(abs(sin(t * 7 + Double(id % 5))) * 0.22) }
             else { run.armL.eulerAngles.x = CGFloat(-sw * 0.85); run.armR.eulerAngles.x = CGFloat(sw * 0.85); run.elbL.eulerAngles.x = CGFloat(-0.5 - amp * 0.7); run.elbR.eulerAngles.x = CGFloat(-0.5 - amp * 0.7); run.node.position.y = 0 }
+            if let rig = MocapRig.shared {      // real motion-capture locomotion retargeted onto the player
+                func sstep(_ x: Double, _ a: Double, _ b: Double) -> Double { let u = min(1, max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u) }
+                run.mIdle += dt; run.mWalk += dt * min(1.8, max(0.5, moved / 1.35)); run.mRun += dt * min(2.0, max(0.5, moved / 4.4))
+                let wRun = sstep(moved, 2.4, 4.0), wWalk = sstep(moved, 0.3, 0.9) * (1 - wRun), wIdle = max(0, 1 - wWalk - wRun)
+                var pose = MocapRig.Pose()
+                if wIdle > 0.01 { pose = pose + rig.pose("idle", Float(run.mIdle)) * Float(wIdle) }
+                if wWalk > 0.01 { pose = pose + rig.pose("walk", Float(run.mWalk)) * Float(wWalk) }
+                if wRun > 0.01 { pose = pose + rig.pose("run", Float(run.mRun)) * Float(wRun) }
+                run.legL.eulerAngles.x = CGFloat(-pose.thighL); run.kneeL.eulerAngles.x = CGFloat(max(0, pose.thighL - pose.shinL))
+                run.legR.eulerAngles.x = CGFloat(-pose.thighR); run.kneeR.eulerAngles.x = CGFloat(max(0, pose.thighR - pose.shinR))
+                run.armL.eulerAngles.x = CGFloat(-pose.armL); run.elbL.eulerAngles.x = CGFloat(min(0, -(pose.foreL - pose.armL)))
+                run.armR.eulerAngles.x = CGFloat(-pose.armR); run.elbR.eulerAngles.x = CGFloat(min(0, -(pose.foreR - pose.armR)))
+                run.body.eulerAngles.x = CGFloat(max(-0.1, min(0.4, pose.lean))); run.body.position.y = CGFloat(pose.bob)
+                run.armL.eulerAngles.z = CGFloat(0.1); run.armR.eulerAngles.z = CGFloat(-0.1)
+                if run.kick < 1 { let k = run.kick; run.legR.eulerAngles.x = CGFloat(k < 0.35 ? -1.0 * (k / 0.35) : -1.0 + 2.9 * ((k - 0.35) / 0.65) * (1 - (k - 0.35) / 1.3)); run.kneeR.eulerAngles.x = CGFloat(k < 0.35 ? 1.2 * (k / 0.35) : 1.2 * (1 - (k - 0.35) / 0.65)); run.armL.eulerAngles.x = CGFloat(0.8) }
+                if let c = celebrate, c == run.home { run.armL.eulerAngles.x = CGFloat.pi * 0.95; run.armR.eulerAngles.x = CGFloat.pi * 0.95; run.elbL.eulerAngles.x = 0; run.elbR.eulerAngles.x = 0; run.node.position.y = CGFloat(abs(sin(t * 7 + Double(id % 5))) * 0.22) }
+            }
             runners[id] = run
         }
         kickReq = false
@@ -315,6 +333,7 @@ struct MatchPitch3D: NSViewRepresentable {
             if st.runners[p.id] == nil, let real = w.players[p.id] {
                 let club = w.club(p.home ? e.home.clubId : e.away.clubId)
                 var r = Self.makeRunner(real, club: club, home: p.home, gk: p.gk)
+                r.mIdle = Double(p.id % 7) * 0.37; r.mWalk = Double(p.id % 9) * 0.11; r.mRun = Double(p.id % 5) * 0.13
                 r.node.position = target; scene.rootNode.addChildNode(r.node); st.runners[p.id] = r
             }
             st.targets[p.id] = target
@@ -498,7 +517,7 @@ struct MatchPitch3D: NSViewRepresentable {
         match.crowdMaterials = mats
         // camera flashes in the stands
         for (cx, cz, w, ang) in [(0.0, -(W / 2 + 22), L + 20, 0.0), (0.0, W / 2 + 22, L + 20, Double.pi), (-(L / 2 + 24), 0.0, W + 10, Double.pi / 2), (L / 2 + 24, 0.0, W + 10, -Double.pi / 2)] {
-            let ps = SCNParticleSystem(); ps.birthRate = 55; ps.particleLifeSpan = 0.16; ps.particleLifeSpanVariation = 0.1; ps.particleSize = 0.5; ps.particleColor = NSColor(calibratedWhite: 1, alpha: 1)
+            let ps = SCNParticleSystem(); ps.birthRate = 55; ps.particleLifeSpan = 0.16; ps.particleLifeSpanVariation = 0.1; ps.particleSize = 0.6; ps.particleImage = MatchPitch3D.haloTexture(); ps.particleColor = NSColor(calibratedWhite: 1, alpha: 1)
             ps.emitterShape = SCNPlane(width: CGFloat(w), height: 22); ps.blendMode = .additive; ps.particleVelocity = 0; ps.isLightingEnabled = false
             let n = SCNNode(); n.position = SCNVector3(cx, 11, cz); n.eulerAngles.y = CGFloat(ang); n.addParticleSystem(ps); scene.rootNode.addChildNode(n)
         }

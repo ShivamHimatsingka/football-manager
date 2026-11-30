@@ -259,3 +259,19 @@ final class DecisionImpactTests: XCTestCase {
         XCTAssertLessThan(a.players[other]!.morale, b.players[other]!.morale)
     }
 }
+
+
+final class MocapRigTests: XCTestCase {
+    func testMocapRetargetingProducesHumanGait() throws {
+        guard let rig = MocapRig.shared else { throw XCTSkip("mocap.glb not installed") }
+        var maxThigh: Float = 0, maxKnee: Float = 0, minThigh: Float = 0, idleSwing: Float = 0
+        for i in 0..<40 { let p = rig.pose("run", Float(i) * 0.02); maxThigh = max(maxThigh, p.thighL, p.thighR); minThigh = min(minThigh, p.thighL, p.thighR); maxKnee = max(maxKnee, p.thighL - p.shinL, p.thighR - p.shinR) }
+        for i in 0..<40 { let p = rig.pose("idle", Float(i) * 0.05); idleSwing = max(idleSwing, abs(p.thighL)) }
+        print("MOCAP run thigh range", minThigh, maxThigh, "knee flex", maxKnee, "idle thigh", idleSwing)
+        XCTAssertGreaterThan(maxThigh - minThigh, 0.8, "running swings the legs through a wide arc")
+        XCTAssertGreaterThan(maxKnee, 0.8, "running bends the knee")
+        XCTAssertLessThan(idleSwing, 0.35, "standing still barely moves the legs")
+        let walk = rig.pose("walk", 0.3), run = rig.pose("run", 0.2)
+        XCTAssertTrue(abs(walk.armL) < 1.4 && abs(run.armR) < 2.2)
+    }
+}

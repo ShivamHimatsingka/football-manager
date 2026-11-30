@@ -21,6 +21,15 @@ def get(url, binary=False, tries=4):
             time.sleep(2 * (t + 1))
     return None
 
+# ---- motion-capture character (idle / walk / run clips) used to animate the 3D players
+models = os.path.join(BASE, "Models"); os.makedirs(models, exist_ok=True)
+mo = os.path.join(models, "mocap.glb")
+if not os.path.exists(mo):
+    g = get("https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb", binary=True)
+    if g and len(g) > 100000: open(mo, "wb").write(g); print("mocap.glb downloaded (Mixamo X Bot clips via three.js examples; Adobe/Mixamo terms apply, personal use)")
+    else: print("could not download mocap.glb; the game will use procedural gait")
+else: print("mocap.glb present")
+
 # ---- player photos
 photos = os.path.join(BASE, "Photos"); os.makedirs(photos, exist_ok=True)
 todo = [p for p in data["players"] if p.get("img")]

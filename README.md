@@ -8,7 +8,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Install (macOS 14 Sonoma or newer, Apple silicon or Intel)
 
-1. Download **FootballManager-0.0.6-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.7-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into your **Applications** folder.
 3. The app is ad-hoc signed (not notarised). The first time, **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -37,7 +37,10 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 ### Saves and settings
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Settings (appearance, currency, date format, difficulty, match speed, autosave) are on the Settings screen.
 
-## Optional: real motion-captured 3D players
+## Realistic 3D movement (motion capture)
+`python3 tools/fetch_assets.py` also downloads `mocap.glb` (Mixamo X Bot idle/walk/run clips, via the three.js examples repo; Adobe/Mixamo terms, personal use). The game reads the skeleton animation itself and retargets it onto every player's legs, arms and spine, so running, walking and standing look like captured human movement. Without it the built-in procedural gait is used.
+
+## Optional: your own motion-captured 3D characters
 The built-in 3D players are procedural. For genuinely human-looking characters and mocap movement, drop files into `~/Library/Application Support/FootballManager/Models/` (restart the match):
 1. On [mixamo.com](https://www.mixamo.com) (free Adobe account) pick a character and download it as **Collada (.dae), With Skin** → save as `player.dae`.
 2. Download these animations as **Collada (.dae), Without Skin** and save with exactly these names: `idle`, `walk`, `jog`, `run`, `kick`, `celebrate` (and optionally `dive`) — e.g. "Soccer Idle", "Walking", "Jogging", "Running", "Soccer Kick/Pass", "Victory". 
