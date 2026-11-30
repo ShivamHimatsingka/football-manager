@@ -137,7 +137,11 @@ enum PlayerFactory {
     @discardableResult
     static func make(world: inout World, position: Position, target: Int, age: Int, clubId: Int, level: SquadLevel, nationality: String? = nil, boost: Double = 0) -> Player {
         let nat = nationality ?? pickNationality(&world.rng)
-        let (f, l) = randomName(nat, &world.rng)
+        var (f, l) = randomName(nat, &world.rng)
+        var tries = 0
+        while world.usedNames.contains(f + " " + l) && tries < 40 { (f, l) = randomName(nat, &world.rng); tries += 1 }
+        if tries >= 40 { l += " " + String(UnicodeScalar(UInt8(65 + world.rng.int(0...25)))) + "." }
+        world.usedNames.insert(f + " " + l)
         let attrs = makeAttributes(pos: position, target: target, age: age, rng: &world.rng)
         let personality = world.rng.pick(Personality.allCases)
         let foot: Foot = {

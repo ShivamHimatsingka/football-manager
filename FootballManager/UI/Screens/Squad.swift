@@ -57,6 +57,7 @@ struct SquadView: View {
                 TableColumn("Role") { r in Text(r.p.role.rawValue).font(.caption) }.width(min: 70, ideal: 90)
                 TableColumn("Status", value: \.status) { r in Text(r.status).font(.caption).foregroundStyle(r.status == "Available" ? Color.secondary : Theme.warn) }.width(min: 90, ideal: 120)
             }
+            .contextMenu(forSelectionType: Int.self) { _ in } primaryAction: { ids in if let id = ids.first { store.openPlayerId = id } }
             actionBar(w)
         }.padding(14)
         .sheet(item: Binding(get: { renew.map { IntID(id: $0) } }, set: { renew = $0?.id })) { x in RenewalSheet(playerId: x.id).environmentObject(store) }
@@ -78,7 +79,7 @@ struct SquadView: View {
                 Button("Release", role: .destructive) { confirmRelease = true }
                 Spacer()
             }.card()
-        } else { Text("Select a player for squad actions. Double-click a row via the Profile button.").font(.caption).foregroundStyle(.secondary) }
+        } else { Text("Select a player for squad actions. Double-click a row to open the player profile.").font(.caption).foregroundStyle(.secondary) }
     }
 }
 

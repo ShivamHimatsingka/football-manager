@@ -52,7 +52,8 @@ struct FinancesView: View {
                                 LineMark(x: .value("Month", p.label), y: .value("Balance", p.value)).foregroundStyle(Theme.accent).interpolationMethod(.monotone)
                                 AreaMark(x: .value("Month", p.label), y: .value("Balance", p.value)).foregroundStyle(Theme.accent.opacity(0.15))
                                 RuleMark(y: .value("Zero", 0)).foregroundStyle(Theme.bad.opacity(0.5))
-                            }.chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let i = v.as(Int.self) { Text(Fmt.money(i)) } } } }.frame(height: 220)
+                            }.chartXAxis { AxisMarks(values: .automatic(desiredCount: 5)) }
+                            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let i = v.as(Int.self) { Text(Fmt.money(i)) } } } }.frame(height: 220)
                             Text("Assumes recent average monthly result of \(Fmt.money(avgNet)).").font(.caption).foregroundStyle(.secondary)
                         }
                     }

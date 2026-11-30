@@ -228,6 +228,7 @@ struct World: Codable {
     var prizePaid = false
     var daysSinceAutosave = 0
     var pendingAwards: [AwardEntry] = []
+    var usedNames: Set<String> = []
     var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
