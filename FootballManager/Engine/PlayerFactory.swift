@@ -33,7 +33,7 @@ enum Economy {
     }
 
     static func wage(overall: Int, age: Int, role: SquadRole, personality: Personality, rng: inout SeededRNG) -> Int {
-        var w = 400 * pow(1.15, Double(overall - 40))
+        var w = 400 * pow(1.14, Double(overall - 40))
         if age < 20 { w *= 0.5 } else if age < 22 { w *= 0.75 }
         w *= role.wageFactor
         if personality == .mercenary { w *= 1.2 }
@@ -44,7 +44,7 @@ enum Economy {
 
     /// Wage a player would demand from a given club
     static func demandedWage(_ p: Player, club: Club?, date: GameDate) -> Int {
-        var w = 400 * pow(1.15, Double(p.overall - 40)) * (0.75 + Double(p.potential - p.overall) * 0.012)
+        var w = 400 * pow(1.14, Double(p.overall - 40)) * (0.75 + Double(p.potential - p.overall) * 0.012)
         let age = p.age(on: date)
         if age < 20 { w *= 0.55 } else if age < 22 { w *= 0.8 }
         if age > 31 { w *= 0.9 }

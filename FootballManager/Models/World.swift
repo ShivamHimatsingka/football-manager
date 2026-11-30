@@ -227,6 +227,8 @@ struct World: Codable {
     var dismissalOffers: [Int] = []
     var prizePaid = false
     var daysSinceAutosave = 0
+    var pendingAwards: [AwardEntry] = []
+    var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
     func club(_ id: Int) -> Club { clubs[id]! }

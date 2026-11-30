@@ -97,7 +97,8 @@ enum WorldGenerator {
     static func startCareer(_ w: inout World, clubId: Int) {
         w.userClubId = clubId
         w.clubs[clubId]?.autoPick = false
-        w.clubs[clubId]?.manager = ManagerProfile(name: w.managerName, ability: 10, reputation: 40, preferredFormation: w.clubs[clubId]!.tactics.formation, preferredStyle: "Balanced", since: w.date)
+        let fm = w.clubs[clubId]!.tactics.formation
+        w.clubs[clubId]?.manager = ManagerProfile(name: w.managerName, ability: 10, reputation: 40, preferredFormation: fm, preferredStyle: "Balanced", since: w.date)
         BoardEngine.setObjectives(&w, clubId: clubId)
         let club = w.club(clubId)
         let objText = club.board.objectives.map { "• " + $0.text }.joined(separator: "\n")

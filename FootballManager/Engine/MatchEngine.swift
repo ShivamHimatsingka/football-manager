@@ -262,7 +262,7 @@ final class MatchEngine {
         if homeBall { home.stats.passes += np; home.stats.passesCompleted += Int(Double(np) * baseAcc) }
         else { away.stats.passes += np; away.stats.passesCompleted += Int(Double(np) * baseAcc) }
         // attack opportunity
-        if rng.chance(0.37 * tempo * ratio) { attackSequence(homeBall: homeBall, ratio: ratio) }
+        if rng.chance(0.31 * tempo * ratio) { attackSequence(homeBall: homeBall, ratio: ratio) }
         // fouls, offsides, injuries, cards handled per minute
         miscEvents(homeBall: homeBall)
         // energy
@@ -391,7 +391,7 @@ final class MatchEngine {
         // on target
         modify(homeBall, shooter.id) { $0.onTarget += 1 }
         if homeBall { home.stats.onTarget += 1 } else { away.stats.onTarget += 1 }
-        let pGoal = clamp(0.30 * (xg / 0.114) * shooterFactor * gkFactor, 0.04, 0.85)
+        let pGoal = clamp(0.27 * (xg / 0.114) * shooterFactor * gkFactor, 0.04, 0.85)
         if rng.chance(pGoal) {
             scoreGoal(homeBall: homeBall, scorer: shooter, assister: creatorOK ? creator : nil, penalty: false, xg: xg)
         } else {
@@ -517,7 +517,7 @@ final class MatchEngine {
                 emit(.injury, h, p.id, text: "\(p.name) goes down injured and needs treatment...")
                 // forced substitution if possible
                 if (h ? home.subsUsed : away.subsUsed) < 5, let b = bestBenchIndex(h, replacing: p) {
-                    substitute(h, outId: p.id, benchIndex: b)
+                    substitute(isHome: h, outId: p.id, benchIndex: b)
                 }
             }
         }
@@ -609,7 +609,9 @@ final class MatchEngine {
 
     // MARK: results
 
+    var cachedReport: MatchReport?
     func buildReport(date: GameDate) -> MatchReport {
+        if finished, let c = cachedReport { return c }
         var hStats = home.stats, aStats = away.stats
         let totalPoss = max(homePoss + awayPoss, 1)
         hStats.possession = homePoss / totalPoss * 100
@@ -650,8 +652,10 @@ final class MatchEngine {
         if abs(hg - ag) >= 3 { analysis.append("A comprehensive result — the winners were superior in every area.") }
         if hg == 0 && ag == 0 { analysis.append("A tight contest with few clear-cut openings.") }
         if analysis.isEmpty { analysis.append("An evenly contested match decided by small margins.") }
-        return MatchReport(id: fixtureId, homeId: home.clubId, awayId: away.clubId, hg: hg, ag: ag, events: events, homeStats: hStats, awayStats: aStats,
+        let rep = MatchReport(id: fixtureId, homeId: home.clubId, awayId: away.clubId, hg: hg, ag: ag, events: events, homeStats: hStats, awayStats: aStats,
                            lines: lines, attendance: attendance, motm: motm, analysis: analysis, homeFormation: home.tactics.formation.rawValue, awayFormation: away.tactics.formation.rawValue, date: date)
+        if finished { cachedReport = rep }
+        return rep
     }
 
     func playToEnd() { while !finished { autoManage(isHome: true); autoManage(isHome: false); step() } }

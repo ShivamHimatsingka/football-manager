@@ -1,0 +1,148 @@
+import XCTest
+import SwiftUI
+import AppKit
+@testable import FootballManager
+
+@MainActor
+final class FootballManagerTests: XCTestCase {
+    override func setUp() {
+        SaveManager.directory = FileManager.default.temporaryDirectory.appendingPathComponent("fm-tests-\(UUID().uuidString)")
+    }
+
+    func makeStore(perDiv: Int = 10) -> GameStore {
+        let store = GameStore()
+        let w = WorldGenerator.newWorld(careerName: "UI Test", managerName: "Tester", startSeason: 2026, clubsPerDivision: perDiv, difficulty: .normal, seed: 7)
+        store.start(world: w, clubId: 3)
+        return store
+    }
+
+    func testEngineSelfTest() { XCTAssertTrue(SelfTest.run(seasons: 1, verbose: false)) }
+
+    func testFixturesRoundRobin() {
+        var rng = SeededRNG(seed: 1)
+        let rounds = FixtureGenerator.doubleRoundRobin(Array(0..<10), rng: &rng)
+        XCTAssertEqual(rounds.count, 18)
+        var pairs = Set<String>()
+        for r in rounds { for (h, a) in r { pairs.insert("\(h)-\(a)") } }
+        XCTAssertEqual(pairs.count, 90)
+    }
+
+    func testMatchProducesValidResult() {
+        var w = WorldGenerator.newWorld(careerName: "t", managerName: "t", startSeason: 2026, clubsPerDivision: 8, difficulty: .normal, seed: 3)
+        WorldGenerator.startCareer(&w, clubId: 0)
+        let f = w.fixtures.first { $0.division == 1 }!
+        MatchService.simulate(&w, fixtureId: f.id)
+        let r = w.fixtures.first { $0.id == f.id }!
+        XCTAssertTrue(r.played); XCTAssertTrue(r.hg >= 0 && r.ag >= 0 && r.hg < 15)
+    }
+
+    func testStrongerTeamsWinMore() {
+        var w = WorldGenerator.newWorld(careerName: "t", managerName: "t", startSeason: 2026, clubsPerDivision: 8, difficulty: .normal, seed: 5)
+        WorldGenerator.startCareer(&w, clubId: 0)
+        var strongPts = 0, weakPts = 0
+        for _ in 0..<60 {
+            let f = Fixture(id: 9000 + w.nextFixtureId, season: 2026, division: 0, round: 1, date: w.date, home: 0, away: 15)
+            w.fixtures.append(f); w.nextFixtureId += 1
+            MatchService.simulate(&w, fixtureId: f.id)
+            let r = w.fixtures.first { $0.id == f.id }!
+            if r.hg > r.ag { strongPts += 3 } else if r.hg == r.ag { strongPts += 1; weakPts += 1 } else { weakPts += 3 }
+        }
+        XCTAssertGreaterThan(strongPts, weakPts)
+    }
+
+    func testSaveLoadExactState() throws {
+        let store = makeStore()
+        for _ in 0..<20 { store.mutate { _ = GameEngine.finishDay(&$0) } }
+        let before = store.w
+        try SaveManager.save(before, auto: false)
+        let meta = SaveManager.list().first!
+        let after = try SaveManager.load(id: meta.id)
+        XCTAssertEqual(after.date, before.date)
+        XCTAssertEqual(after.players.count, before.players.count)
+        XCTAssertEqual(after.fixtures.filter { $0.played }.count, before.fixtures.filter { $0.played }.count)
+        XCTAssertEqual(after.userClub.balance, before.userClub.balance)
+        XCTAssertEqual(after.messages.count, before.messages.count)
+    }
+
+    func testTransferAndFinance() {
+        let store = makeStore()
+        store.mutate { $0.date = GameDate(2026, 7, 5) }
+        let w = store.w
+        let target = w.players.dict.values.filter { $0.clubId >= 0 && $0.clubId != w.userClubId && $0.value < 400_000 && $0.level == .first }.first!
+        store.mutate { $0.clubs[$0.userClubId]!.transferBudget = 5_000_000 }
+        let err = store.mutateReturning { TransferEngine.submitBid(&$0, buyer: $0.userClubId, playerId: target.id, kind: .transfer, fee: 3_000_000) }
+        XCTAssertNil(err)
+        for _ in 0..<5 { store.mutate { _ = GameEngine.finishDay(&$0) } }
+        let offer = store.w.transferOffers.first { $0.playerId == target.id && $0.buyer == store.w.userClubId }!
+        XCTAssertEqual(offer.status, .accepted)
+        let balBefore = store.w.userClub.balance
+        let e2 = store.mutateReturning { TransferEngine.completeUserDeal(&$0, offerId: offer.id, wage: 5000, years: 3, signing: 0) }
+        XCTAssertNil(e2)
+        XCTAssertEqual(store.w.players[target.id]!.clubId, store.w.userClubId)
+        XCTAssertEqual(store.w.userClub.balance, balBefore - 3_000_000)
+        XCTAssertTrue(store.w.books[store.w.userClubId]!.transactions.contains { $0.cat == .transferFees })
+    }
+
+    func testSponsorNegotiation() {
+        let store = makeStore()
+        store.mutate { SponsorEngine.monthly(&$0) }
+        store.mutate { $0.sponsorOffers = [] ; let o = SponsorEngine.makeOffer(&$0, clubId: $0.userClubId, slot: .secondary); $0.sponsorOffers.append(o) }
+        let o = store.w.sponsorOffers[0]
+        let r = store.mutateReturning { SponsorEngine.negotiate(&$0, offerId: o.id, annual: o.annual, years: o.years) }
+        if case .accepted = r {} else { XCTFail("fair ask should be accepted") }
+        XCTAssertTrue(store.w.deals.contains { $0.sponsor == o.sponsor && $0.clubId == store.w.userClubId })
+    }
+
+    func testAllScreensRender() {
+        let store = makeStore()
+        for _ in 0..<30 { store.mutate { _ = GameEngine.finishDay(&$0) } }
+        let host = NSHostingView(rootView: RootView().environmentObject(store).frame(width: 1400, height: 900))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        win.contentView = host
+        for item in SidebarItem.allCases {
+            store.selection = item
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            host.layoutSubtreeIfNeeded()
+        }
+        store.openPlayerId = store.w.squad(of: store.w.userClubId).first!.id
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        store.openPlayerId = nil
+    }
+
+    func testLiveMatchFlow() {
+        let store = makeStore()
+        store.mutate { $0.date = $0.nextUserFixture()!.date }
+        let f = store.w.todaysUserFixture()!
+        store.prepareMatch(f.id)
+        XCTAssertNotNil(store.liveMatch)
+        let host = NSHostingView(rootView: RootView().environmentObject(store).frame(width: 1400, height: 900))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        win.contentView = host
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let lm = store.liveMatch!
+        lm.fast = true
+        lm.kickOff()
+        let exp = expectation(description: "match ends")
+        Task { while lm.phase != .fulltime { if lm.phase == .halftime { lm.resume() }; try? await Task.sleep(nanoseconds: 20_000_000) }; exp.fulfill() }
+        wait(for: [exp], timeout: 60)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        store.finishLiveMatch()
+        XCTAssertNil(store.liveMatch)
+        XCTAssertTrue(store.w.fixtures.first { $0.id == f.id }!.played)
+        XCTAssertNotNil(store.w.report(for: f.id))
+    }
+
+    func testPromotionRelegationConfigurable() {
+        var w = WorldGenerator.newWorld(careerName: "t", managerName: "t", startSeason: 2026, clubsPerDivision: 8, difficulty: .easy, seed: 11)
+        WorldGenerator.startCareer(&w, clubId: 9)
+        XCTAssertEqual(w.clubIds(inDivision: 1).count, 8)
+        var guardN = 0
+        while w.season == 2026 && guardN < 500 { guardN += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
+        XCTAssertEqual(w.season, 2027)
+        let h = w.history[0]
+        XCTAssertEqual(h.promoted.count, BoardEngine.promotionSlots(8))
+        XCTAssertTrue(h.promoted.allSatisfy { w.club($0).division == 1 })
+        XCTAssertEqual(w.clubIds(inDivision: 2).count, 8)
+    }
+}
