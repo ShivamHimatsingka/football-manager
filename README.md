@@ -15,3 +15,8 @@ Headless multi-season check: `<built app>/Contents/MacOS/FootballManager --selft
 ## Layout
 - `Models/` data types · `Engine/` simulation, finance, AI, transfers, board · `Persistence/` saves (LZFSE JSON, atomic, autosave)
 - `Store/GameStore.swift` app state · `UI/` SwiftUI screens (16 sidebar sections, live match flow)
+
+## Real players & avatars (private use)
+~340 real players are seeded across the fictional clubs (`Engine/RealPlayers.swift`; ratings/looks approximate). Add your own full roster at
+`~/Library/Application Support/FootballManager/Database/players.csv` (`Name,Nationality,Position,BirthYear,Overall,Potential[,skin,hairStyle,hairColor,beard]`).
+Drop photos named `<Player Name>.png` into `~/Library/Application Support/FootballManager/Photos/` to replace the drawn avatar.

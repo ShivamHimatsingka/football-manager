@@ -192,6 +192,14 @@ struct SeasonLine: Codable, Identifiable {
     var overall: Int
 }
 
+struct Look: Codable, Equatable {
+    var skin = 1        // 0 very light ... 5 dark
+    var hairStyle = 1   // 0 bald,1 short,2 buzz,3 curly,4 afro,5 long,6 bun,7 slick
+    var hairColor = 1   // 0 black,1 dark brown,2 brown,3 blond,4 red,5 grey
+    var beard = 0       // 0 none,1 stubble,2 full
+    var real = false
+}
+
 struct Player: Codable, Identifiable {
     var id: Int
     var first: String
@@ -240,6 +248,8 @@ struct Player: Codable, Identifiable {
     var bonusAppsLeft = 0         // appearance add-on tracking
     var bonusAmount = 0
     var bonusToClub = -1
+    var look = Look()
+    var isReal = false
     var isGoalkeeper: Bool { position == .GK }
     var name: String { first + " " + last }
     var shortName: String { first.isEmpty ? last : String(first.prefix(1)) + ". " + last }

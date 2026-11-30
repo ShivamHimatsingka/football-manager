@@ -3,3 +3,5 @@
 build/
 DerivedData/
 .build/
+build/
+*.zip

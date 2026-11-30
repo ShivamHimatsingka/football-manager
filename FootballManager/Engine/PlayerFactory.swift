@@ -129,6 +129,24 @@ enum PlayerFactory {
         return a
     }
 
+    static func randomLook(nat: String, rng: inout SeededRNG) -> Look {
+        let w: [Double]
+        switch nat {
+        case "Nigeria": w = [0, 0, 0, 0.08, 0.32, 0.6]
+        case "Brazil": w = [0.12, 0.25, 0.28, 0.17, 0.1, 0.08]
+        case "France": w = [0.33, 0.3, 0.1, 0.07, 0.1, 0.1]
+        case "Netherlands", "England": w = [0.45, 0.33, 0.08, 0.04, 0.05, 0.05]
+        case "Spain", "Italy", "Portugal", "Argentina", "Croatia": w = [0.3, 0.45, 0.2, 0.04, 0.01, 0]
+        default: w = [0.6, 0.32, 0.06, 0.01, 0.01, 0]
+        }
+        var l = Look()
+        l.skin = rng.weighted(w)
+        l.hairStyle = rng.weighted([0.06, 0.34, 0.14, 0.14, l.skin >= 4 ? 0.2 : 0.02, 0.1, 0.08, 0.14])
+        l.hairColor = l.skin >= 4 ? (rng.chance(0.95) ? 0 : 1) : rng.weighted([0.28, 0.32, 0.2, 0.15, 0.05, 0])
+        l.beard = rng.weighted([0.6, 0.25, 0.15])
+        return l
+    }
+
     static func randomDOB(age: Int, on date: GameDate, rng: inout SeededRNG) -> GameDate {
         let year = date.year - age - (date.month >= 7 ? 0 : 1)
         return GameDate(year, rng.int(1...12), rng.int(1...28))
@@ -157,6 +175,7 @@ enum PlayerFactory {
                        attrs: attrs, overall: target, potential: target, value: 0, wage: 0,
                        contractEnd: world.date.year + (world.date.month >= 7 ? 1 : 0) + world.rng.int(0...4),
                        personality: personality, clubId: clubId)
+        p.look = randomLook(nat: nat, rng: &world.rng)
         p.recalc()
         p.potential = potential(overall: p.overall, age: age, rng: &world.rng, boost: boost)
         p.level = level

@@ -146,3 +146,16 @@ final class FootballManagerTests: XCTestCase {
         XCTAssertEqual(w.clubIds(inDivision: 2).count, 8)
     }
 }
+
+@MainActor
+final class RealPlayerTests: XCTestCase {
+    func testRealPlayersInjected() {
+        let w = WorldGenerator.newWorld(careerName: "t", managerName: "t", startSeason: 2026, clubsPerDivision: 16, difficulty: .normal, seed: 9)
+        let real = w.players.dict.values.filter { $0.isReal }
+        print("REAL PLAYERS IN WORLD:", real.count, "of", w.players.count)
+        XCTAssertGreaterThan(real.count, 200)
+        XCTAssertTrue(real.contains { $0.name == "Erling Haaland" })
+        let names = w.players.dict.values.map { $0.name }
+        XCTAssertEqual(names.count, Set(names).count, "names unique")
+    }
+}

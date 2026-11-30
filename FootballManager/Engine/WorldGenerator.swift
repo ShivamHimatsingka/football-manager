@@ -54,6 +54,7 @@ enum WorldGenerator {
             rngLocal = w.rng
             _ = rngLocal
         }
+        RealPlayers.inject(&w)
         // free agents
         for _ in 0..<70 {
             let pos = w.rng.pick(PlayerFactory.squadTemplate)

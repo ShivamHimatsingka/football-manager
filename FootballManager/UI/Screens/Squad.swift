@@ -46,7 +46,7 @@ struct SquadView: View {
             Table(data, selection: $selected, sortOrder: $sort) {
                 TableColumn("Pos") { r in PosTag(pos: r.p.position) }.width(46)
                 TableColumn("Name", value: \.name) { r in
-                    HStack(spacing: 4) { Text(r.p.name).fontWeight(r.p.role == .keyPlayer ? .semibold : .regular); if r.p.unhappy { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(Theme.warn).font(.caption) } }
+                    HStack(spacing: 6) { AvatarView(player: r.p, kitA: store.w.userClub.colorA, kitB: store.w.userClub.colorB, size: 22); Text(r.p.name).fontWeight(r.p.role == .keyPlayer ? .semibold : .regular); if r.p.unhappy { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(Theme.warn).font(.caption) } }
                 }.width(min: 140, ideal: 170)
                 TableColumn("Age", value: \.age) { r in Text("\(r.age)").monospacedDigit() }.width(36)
                 TableColumn("OVR", value: \.ovr) { r in RatingBadge(value: r.p.overall) }.width(44)
@@ -111,7 +111,7 @@ struct PlayerDetailView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(p.name).font(.system(size: 26, weight: .bold))
+                            HStack(spacing: 12) { AvatarView(player: p, kitA: w.clubs[p.clubId]?.colorA ?? 0x555555, kitB: w.clubs[p.clubId]?.colorB ?? 0xFFFFFF, size: 84); Text(p.name).font(.system(size: 26, weight: .bold)) }
                             HStack { PosTag(pos: p.position); Text(p.position.fullName); Text("• \(age) yrs • \(p.nationality) • \(p.foot.rawValue) foot • #\(p.shirt)").foregroundStyle(.secondary) }
                             HStack { if let c = w.clubs[p.clubId] { CrestView(club: c, size: 18); Text(c.name) } else { Text("Free agent") }
                                 if p.isOnLoan { Pill(text: "ON LOAN FROM \(w.clubShort(p.parentClubId ?? -1))", color: Theme.warn) }
