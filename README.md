@@ -8,7 +8,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Install (macOS 14 Sonoma or newer, Apple silicon or Intel)
 
-1. Download **FootballManager-0.0.7-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.8-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into your **Applications** folder.
 3. The app is ad-hoc signed (not notarised). The first time, **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -36,6 +36,9 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ### Saves and settings
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Settings (appearance, currency, date format, difficulty, match speed, autosave) are on the Settings screen.
+
+## Realistic 3D players
+`python3 tools/fetch_assets.py` also downloads `avatar.glb` (the open Ready Player Me sample human: real face, eyes, hands, skin tones) which the game skins and dresses in each club's kit (jersey with the club's pattern, shirt number and surname, shorts, socks, boots). Skin tone, hair colour and beard follow each player. Without it the game uses simpler built-in figures.
 
 ## Realistic 3D movement (motion capture)
 `python3 tools/fetch_assets.py` also downloads `mocap.glb` (Mixamo X Bot idle/walk/run clips, via the three.js examples repo; Adobe/Mixamo terms, personal use). The game reads the skeleton animation itself and retargets it onto every player's legs, arms and spine, so running, walking and standing look like captured human movement. Without it the built-in procedural gait is used.

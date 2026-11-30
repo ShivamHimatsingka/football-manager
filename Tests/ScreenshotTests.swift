@@ -14,6 +14,24 @@ final class ScreenshotTests: XCTestCase {
         host.cacheDisplay(in: host.bounds, to: rep)
         if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: "/tmp/fm_shots/\(name).png")) }
     }
+    func testAvatarCloseup() throws {
+        try FileManager.default.createDirectory(atPath: "/tmp/fm_shots", withIntermediateDirectories: true)
+        guard let kit = AvatarKit.shared else { return XCTFail("no avatar") }
+        let scene = SCNScene(); scene.background.contents = NSColor(calibratedWhite: 0.25, alpha: 1)
+        var x: CGFloat = -2.4
+        for (i, (kit_a, skin, beard)) in [(0xC8102E, 0, 0), (0x034694, 2, 1), (0xFFFFFF, 4, 2), (0xFDB913, 5, 0), (0x6CABDD, 3, 1)].enumerated() {
+            let inst = kit.instantiate(kitA: NSColor(calibratedRed: CGFloat((kit_a >> 16) & 255) / 255, green: CGFloat((kit_a >> 8) & 255) / 255, blue: CGFloat(kit_a & 255) / 255, alpha: 1), kitB: .white, skin: skin, hair: NSColor(calibratedRed: 0.2, green: 0.12, blue: 0.06, alpha: 1), beard: beard, bald: i == 3, boot: .black, height: 1.0, shirtTex: MatchPitch3D.shirtTexture(a: NSColor(calibratedRed: CGFloat((kit_a >> 16) & 255) / 255, green: CGFloat((kit_a >> 8) & 255) / 255, blue: CGFloat(kit_a & 255) / 255, alpha: 1), b: .white, style: i, gk: false), skinColor: NSColor(calibratedRed: CGFloat((AvatarPalette.skin[skin] >> 16) & 255) / 255, green: CGFloat((AvatarPalette.skin[skin] >> 8) & 255) / 255, blue: CGFloat(AvatarPalette.skin[skin] & 255) / 255, alpha: 1), number: 7 + i, surname: "Player", numColor: .white)
+            inst.apply(thighL: 0.5 - Float(i) * 0.15, shinL: 0.1, thighR: -0.3, shinR: -0.9, armL: -0.4, foreL: -0.9, armR: 0.5, foreR: 0.3)
+            inst.wrap.position = SCNVector3(x, 0, 0); scene.rootNode.addChildNode(inst.wrap); x += 1.2
+        }
+        let cam = SCNNode(); cam.camera = SCNCamera(); cam.camera?.fieldOfView = 34; cam.position = SCNVector3(0, 1.1, 5.6); scene.rootNode.addChildNode(cam)
+        let l = SCNNode(); l.light = SCNLight(); l.light?.type = .directional; l.light?.intensity = 1600; l.eulerAngles = SCNVector3(-0.6, 0.4, 0); scene.rootNode.addChildNode(l)
+        let a = SCNNode(); a.light = SCNLight(); a.light?.type = .ambient; a.light?.intensity = 600; scene.rootNode.addChildNode(a)
+        let v = SCNView(frame: NSRect(x: 0, y: 0, width: 1600, height: 900)); v.scene = scene; v.pointOfView = cam; v.antialiasingMode = .multisampling4X
+        let win = NSWindow(contentRect: v.frame, styleMask: [.titled], backing: .buffered, defer: false); win.contentView = v; win.orderFrontRegardless()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let img = v.snapshot(); if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: "/tmp/fm_shots/avatar_closeup.png")) }
+    }
     func testRealScreens() throws {
         try FileManager.default.createDirectory(atPath: "/tmp/fm_shots", withIntermediateDirectories: true)
         SaveManager.directory = FileManager.default.temporaryDirectory.appendingPathComponent("fm-shots-\(UUID().uuidString)")

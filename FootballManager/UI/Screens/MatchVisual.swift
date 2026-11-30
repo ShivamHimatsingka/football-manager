@@ -91,7 +91,7 @@ enum CamMode: Int, CaseIterable { case broadcast, endZone, tactical, free
 }
 
 final class Stage3D: NSObject, SCNSceneRendererDelegate {
-    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1; var mIdle = 0.0; var mWalk = 0.0; var mRun = 0.0; var model = false; var clip = ""; var charRoot: SCNNode? = nil; var dive: Double = 1 }
+    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1; var mIdle = 0.0; var mWalk = 0.0; var mRun = 0.0; var avatar: AvatarKit.Instance? = nil; var model = false; var clip = ""; var charRoot: SCNNode? = nil; var dive: Double = 1 }
     var runners: [Int: Runner] = [:]
     var targets: [Int: SCNVector3] = [:]
     var ballNode = SCNNode(); var ballSpin = SCNNode(); var ballTarget = SCNVector3(0, 0.22, 0)
@@ -186,6 +186,12 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
                 run.armL.eulerAngles.z = CGFloat(0.1); run.armR.eulerAngles.z = CGFloat(-0.1)
                 if run.kick < 1 { let k = run.kick; run.legR.eulerAngles.x = CGFloat(k < 0.35 ? -1.0 * (k / 0.35) : -1.0 + 2.9 * ((k - 0.35) / 0.65) * (1 - (k - 0.35) / 1.3)); run.kneeR.eulerAngles.x = CGFloat(k < 0.35 ? 1.2 * (k / 0.35) : 1.2 * (1 - (k - 0.35) / 0.65)); run.armL.eulerAngles.x = CGFloat(0.8) }
                 if let c = celebrate, c == run.home { run.armL.eulerAngles.x = CGFloat.pi * 0.95; run.armR.eulerAngles.x = CGFloat.pi * 0.95; run.elbL.eulerAngles.x = 0; run.elbR.eulerAngles.x = 0; run.node.position.y = CGFloat(abs(sin(t * 7 + Double(id % 5))) * 0.22) }
+            }
+            if let av = run.avatar {
+                let tL = -Float(run.legL.eulerAngles.x), tR = -Float(run.legR.eulerAngles.x)
+                let aL = -Float(run.armL.eulerAngles.x), aR = -Float(run.armR.eulerAngles.x)
+                av.apply(thighL: tL, shinL: tL - Float(run.kneeL.eulerAngles.x), thighR: tR, shinR: tR - Float(run.kneeR.eulerAngles.x),
+                         armL: aL, foreL: aL - Float(run.elbL.eulerAngles.x), armR: aR, foreR: aR - Float(run.elbR.eulerAngles.x))
             }
             runners[id] = run
         }
@@ -373,6 +379,16 @@ struct MatchPitch3D: NSViewRepresentable {
                 var r = Stage3D.Runner(node: root, body: body, legL: SCNNode(), legR: SCNNode(), kneeL: SCNNode(), kneeR: SCNNode(), armL: SCNNode(), armR: SCNNode(), elbL: SCNNode(), elbR: SCNNode(), home: home, phase: 0, gk: gk)
                 r.model = true; r.charRoot = ch.holder; r.clip = "idle"; return r
             }
+        }
+        if let kit = AvatarKit.shared {
+            let hairC0 = ns(AvatarPalette.hair[clamp(p.look.hairColor, 0, 5)])
+            let kA = gk ? NSColor(calibratedRed: 0.97, green: 0.78, blue: 0.08, alpha: 1) : ns(club.colorA), kB = gk ? NSColor(calibratedWhite: 0.1, alpha: 1) : ns(club.colorB)
+            let shortsC = gk ? NSColor(calibratedWhite: 0.12, alpha: 1) : (lum(kB) > 0.85 || lum(kA) < 0.3 ? kB : (kA.blended(withFraction: 0.35, of: .black) ?? kA))
+            let bootsC: [NSColor] = [NSColor(calibratedWhite: 0.06, alpha: 1), .white, NSColor(calibratedRed: 1, green: 0.45, blue: 0.05, alpha: 1), NSColor(calibratedRed: 0.1, green: 0.8, blue: 0.9, alpha: 1)]
+            let inst = kit.instantiate(kitA: kA, kitB: shortsC, skin: p.look.skin, hair: hairC0, beard: p.look.beard, bald: p.look.hairStyle == 0, boot: bootsC[p.id % bootsC.count], height: CGFloat(0.97 + Double(p.id % 11) * 0.007), shirtTex: shirtTexture(a: kA, b: kB, style: club.crestStyle, gk: gk), skinColor: ns(AvatarPalette.skin[clamp(p.look.skin, 0, 5)]), number: p.shirt, surname: p.last, numColor: lum(kB) < 0.35 ? .white : kB)
+            let root = SCNNode(); let body = SCNNode(); body.addChildNode(inst.wrap); root.addChildNode(body)
+            var r = Stage3D.Runner(node: root, body: body, legL: SCNNode(), legR: SCNNode(), kneeL: SCNNode(), kneeR: SCNNode(), armL: SCNNode(), armR: SCNNode(), elbL: SCNNode(), elbR: SCNNode(), home: home, phase: Double(p.id % 13), gk: gk)
+            r.avatar = inst; return r
         }
         let skin = ns(AvatarPalette.skin[clamp(p.look.skin, 0, 5)])
         let hairC = ns(AvatarPalette.hair[clamp(p.look.hairColor, 0, 5)])

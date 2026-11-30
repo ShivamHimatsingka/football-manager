@@ -30,6 +30,13 @@ if not os.path.exists(mo):
     else: print("could not download mocap.glb; the game will use procedural gait")
 else: print("mocap.glb present")
 
+av = os.path.join(models, "avatar.glb")
+if not os.path.exists(av):
+    g = get("https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/readyplayer.me.glb", binary=True)
+    if g and len(g) > 100000: open(av, "wb").write(g); print("avatar.glb downloaded (Ready Player Me sample avatar via the three.js examples repo; personal use)")
+    else: print("could not download avatar.glb; the game will use the built-in procedural players")
+else: print("avatar.glb present")
+
 # ---- player photos
 photos = os.path.join(BASE, "Photos"); os.makedirs(photos, exist_ok=True)
 todo = [p for p in data["players"] if p.get("img")]

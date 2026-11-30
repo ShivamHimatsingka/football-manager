@@ -11,7 +11,7 @@ struct MainMenuView: View {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.05, green: 0.22, blue: 0.15), Color(red: 0.03, green: 0.10, blue: 0.09)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
                 VStack(spacing: 22) {
-                    Image(systemName: "soccerball").font(.system(size: 54)).foregroundStyle(.white.opacity(0.9))
+                    Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(width: 128, height: 128).shadow(color: .black.opacity(0.5), radius: 12, y: 6)
                     Text("FOOTBALL MANAGER").font(.system(size: 38, weight: .heavy)).tracking(4).foregroundStyle(.white)
                     Text("Build a club. Win the league.").foregroundStyle(.white.opacity(0.65))
                     VStack(spacing: 10) {

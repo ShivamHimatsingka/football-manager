@@ -275,3 +275,16 @@ final class MocapRigTests: XCTestCase {
         XCTAssertTrue(abs(walk.armL) < 1.4 && abs(run.armR) < 2.2)
     }
 }
+
+
+final class AvatarKitTests: XCTestCase {
+    func testAvatarLoadsAndDresses() throws {
+        guard let kit = AvatarKit.shared else { throw XCTSkip("avatar.glb not installed") }
+        let inst = kit.instantiate(kitA: .red, kitB: .white, skin: 2, hair: .brown, beard: 1, bald: false, boot: .black, height: 1.0, number: 9, surname: "Test")
+        var skinned = 0; inst.wrap.enumerateHierarchy { n, _ in if n.skinner != nil { skinned += 1 } }
+        XCTAssertGreaterThan(skinned, 8, "head, eyes, teeth, body parts plus tailored kit pieces are skinned meshes")
+        inst.apply(thighL: 0.6, shinL: 0.2, thighR: -0.3, shinR: -0.9, armL: -0.4, foreL: -0.9, armR: 0.5, foreR: 0.3)
+        let (mn, mx) = inst.wrap.boundingBox
+        XCTAssertGreaterThan(mx.y - mn.y, 1.2)
+    }
+}
