@@ -8,7 +8,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Install (macOS 14 Sonoma or newer, Apple silicon or Intel)
 
-1. Download **FootballManager-0.0.5-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.6-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into your **Applications** folder.
 3. The app is ad-hoc signed (not notarised). The first time, **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -29,12 +29,19 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 4. **Squad / Tactics:** drag players onto the pitch, set formation, style and instructions. Right-click a slot to change the role or give an individual instruction.
 5. **Transfers:** search the database, bid (fee, instalments, bonus, exchange or loan), then negotiate the player's terms. AI clubs bid for your players too.
 6. **Finances, Sponsorships, Club:** budgets, income/expense charts, sponsor negotiations, ticket prices and facility upgrades.
-7. Your board judges results *and* finances. Poor results or debt lower its confidence, and you can be sacked.
+7. Succeed and bigger clubs will send **job offers** at the end of the season.
+8. Your board judges results *and* finances. Poor results or debt lower its confidence, and you can be sacked.
 
 **Every decision has consequences that scale with how big it is**: demoting your best player upsets him far more than a fringe player, selling a star hurts squad morale and fans, big tactical changes cost team chemistry, overpriced tickets cut attendance and fan mood.
 
 ### Saves and settings
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Settings (appearance, currency, date format, difficulty, match speed, autosave) are on the Settings screen.
+
+## Optional: real motion-captured 3D players
+The built-in 3D players are procedural. For genuinely human-looking characters and mocap movement, drop files into `~/Library/Application Support/FootballManager/Models/` (restart the match):
+1. On [mixamo.com](https://www.mixamo.com) (free Adobe account) pick a character and download it as **Collada (.dae), With Skin** → save as `player.dae`.
+2. Download these animations as **Collada (.dae), Without Skin** and save with exactly these names: `idle`, `walk`, `jog`, `run`, `kick`, `celebrate` (and optionally `dive`) — e.g. "Soccer Idle", "Walking", "Jogging", "Running", "Soccer Kick/Pass", "Victory". 
+The game scales the character to height, tints it in the club's kit colours and switches clips by speed. Without these files it uses the procedural players. *(This loader is implemented but I could not test it with real Mixamo files.)*
 
 ## What is real, and what isn't
 In *Real clubs* mode, **real**: club names, stadiums and capacities, founding years, ~1,350 players' names, birth dates, nationalities, positions and photos (Wikidata / Wikimedia Commons, snapshot 30 Nov 2026). **Estimated or generated**: player ratings and attributes (no free source exists), staff, sponsors, owners, managers, and clearly-labelled academy filler players where a squad on Wikidata is incomplete. Avatars/3D faces are stylised approximations unless a photo is present. For your own roster, drop a `players.csv` into `~/Library/Application Support/FootballManager/Database/`:

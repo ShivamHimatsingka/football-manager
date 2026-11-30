@@ -90,6 +90,7 @@ enum MessageAction: Codable, Equatable {
     case player(Int)
     case match(Int)              // fixture id
     case boardFunds(Int)         // amount offered
+    case jobOffer(Int)           // club id offering the manager a job
     case staffContract(Int)
     case dismissed
 }

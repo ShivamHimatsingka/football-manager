@@ -233,6 +233,13 @@ final class DecisionImpactTests: XCTestCase {
         w.clubs[uid]!.chemistry = 80; Decisions.tacticsChanged(&w, old: base, new: big); let c2 = 80 - w.club(uid).chemistry
         XCTAssertGreaterThan(c2, c1 * 3); XCTAssertGreaterThan(c1, 0)
     }
+    func testJobOfferCanBeAccepted() {
+        var w = world(); let old = w.userClubId
+        Inbox.send(&w, .board, "Owner", "Job offer", "x", action: .jobOffer(0))
+        BoardEngine.acceptJob(&w, clubId: 0)
+        XCTAssertEqual(w.userClubId, 0); XCTAssertNotEqual(w.userClubId, old); XCTAssertEqual(w.phase, .active)
+        XCTAssertFalse(w.club(0).board.objectives.isEmpty)
+    }
     func testTicketPriceAffectsAttendance() {
         var w = world(); let uid = w.userClubId
         let f = Fixture(id: 99991, season: 2026, division: 1, round: 1, date: w.date, home: uid, away: 0)

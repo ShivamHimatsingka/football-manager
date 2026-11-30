@@ -181,6 +181,16 @@ enum SeasonEngine {
         Inbox.send(&w, .general, "Club Secretary", "Welcome to \(Fmt.season(w.season))", "A new season begins. Pre-season friendlies are scheduled for the second half of July. The transfer window is open until 31 August.")
         w.seasonEnded = false
         w.matchesPlayedByUserSeasonStart = w.matchesPlayedByUser
+        // success attracts job offers from bigger clubs
+        if met == tot && tot > 0 && w.phase == .active {
+            let myRep = w.club(uid).reputation
+            let cands = w.clubs.all.filter { $0.id != uid && $0.reputation > myRep + 3 && $0.reputation <= myRep + 30 }
+            if !cands.isEmpty && w.rng.chance(0.6) {
+                let c = w.rng.pick(cands)
+                Inbox.send(&w, .board, c.board.ownerName + " (" + c.name + ")", "Job offer from \(c.name)", "Following your success at \(w.club(uid).name), \(c.name) (Division \(c.division), reputation \(c.reputation)) would like to appoint you as manager. You can accept now or stay where you are.", action: .jobOffer(c.id))
+                News.post(&w, .club, "\(c.name) approach \(w.managerName)", "\(c.name) are said to be interested in appointing \(w.managerName).", [c.id, uid])
+            }
+        }
     }
 }
 

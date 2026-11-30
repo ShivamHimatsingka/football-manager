@@ -91,7 +91,7 @@ enum CamMode: Int, CaseIterable { case broadcast, endZone, tactical, free
 }
 
 final class Stage3D: NSObject, SCNSceneRendererDelegate {
-    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1 }
+    struct Runner { var node: SCNNode; var body: SCNNode; var legL: SCNNode; var legR: SCNNode; var kneeL: SCNNode; var kneeR: SCNNode; var armL: SCNNode; var armR: SCNNode; var elbL: SCNNode; var elbR: SCNNode; var home: Bool; var phase: Double; var gk: Bool; var vx: CGFloat = 0; var vz: CGFloat = 0; var kick: Double = 1; var model = false; var clip = ""; var charRoot: SCNNode? = nil; var dive: Double = 1 }
     var runners: [Int: Runner] = [:]
     var targets: [Int: SCNVector3] = [:]
     var ballNode = SCNNode(); var ballSpin = SCNNode(); var ballTarget = SCNVector3(0, 0.22, 0)
@@ -142,6 +142,20 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
             var diff = heading - Double(run.node.eulerAngles.y)
             while diff > .pi { diff -= 2 * .pi }; while diff < -.pi { diff += 2 * .pi }
             run.node.eulerAngles.y += CGFloat(diff * min(1, dt * 8))
+            if run.model, let cr = run.charRoot {
+                var want = moved < 0.4 ? "idle" : (moved < 2.4 ? "walk" : (moved < 5.4 ? "jog" : "run"))
+                if kickReq && id == carrierId { run.kick = 0 }
+                if run.kick < 1 { run.kick += dt / 0.9; want = "kick" }
+                if let c = celebrate, c == run.home { want = "celebrate" }
+                if want != run.clip, cr.animationPlayer(forKey: want) != nil {
+                    cr.animationPlayer(forKey: run.clip)?.stop(withBlendOutDuration: 0.25)
+                    cr.animationPlayer(forKey: want)?.play(); run.clip = want
+                }
+                cr.animationPlayer(forKey: run.clip)?.speed = run.clip == "run" ? max(0.7, CGFloat(moved / 6.5)) : (run.clip == "jog" ? max(0.7, CGFloat(moved / 3.8)) : (run.clip == "walk" ? max(0.7, CGFloat(moved / 1.5)) : 1))
+                run.body.eulerAngles.x = CGFloat(min(0.12, moved * 0.015))
+                runners[id] = run
+                continue
+            }
             let amp = min(1.0, moved * 0.14)
             run.phase += moved * dt * (1.2 + min(moved, 8) * 0.12)
             let sw = sin(run.phase) * amp, cw = cos(run.phase) * amp
@@ -150,6 +164,8 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
             if kickReq && id == carrierId { run.kick = 0 }
             if run.kick < 1 { run.kick += dt / 0.55; let k = run.kick; run.legR.eulerAngles.x = CGFloat(k < 0.35 ? -1.0 * (k / 0.35) : -1.0 + 2.9 * ((k - 0.35) / 0.65) * (1 - (k - 0.35) / 1.3)); run.kneeR.eulerAngles.x = CGFloat(k < 0.35 ? 1.2 * (k / 0.35) : 1.2 * (1 - (k - 0.35) / 0.65)); run.armL.eulerAngles.x = CGFloat(0.8) }
             run.body.eulerAngles.x = CGFloat(min(0.22, moved * 0.028))            // forward lean when running
+            run.body.eulerAngles.z = CGFloat(sin(run.phase) * 0.035 * min(1, moved / 3))   // hips sway side to side
+            if moved < 0.4 { run.body.position.y = CGFloat(sin(t * 1.8 + Double(id)) * 0.006); run.armL.eulerAngles.z = CGFloat(0.06 + sin(t * 1.8) * 0.01); run.armR.eulerAngles.z = CGFloat(-0.06 - sin(t * 1.8) * 0.01) } else { run.armL.eulerAngles.z = CGFloat(0.12); run.armR.eulerAngles.z = CGFloat(-0.12) }
             run.body.position.y = CGFloat(abs(sin(run.phase)) * 0.05 * min(1, moved))
             if let c = celebrate, c == run.home { run.armL.eulerAngles.x = CGFloat.pi * 0.95; run.armR.eulerAngles.x = CGFloat.pi * 0.95; run.elbL.eulerAngles.x = 0; run.elbR.eulerAngles.x = 0; run.node.position.y = CGFloat(abs(sin(t * 7 + Double(id % 5))) * 0.22) }
             else { run.armL.eulerAngles.x = CGFloat(-sw * 0.85); run.armR.eulerAngles.x = CGFloat(sw * 0.85); run.elbL.eulerAngles.x = CGFloat(-0.5 - amp * 0.7); run.elbR.eulerAngles.x = CGFloat(-0.5 - amp * 0.7); run.node.position.y = 0 }
@@ -194,6 +210,55 @@ final class Stage3D: NSObject, SCNSceneRendererDelegate {
         }
         let cp = camNode.position
         camNode.camera?.focusDistance = camMode == .tactical ? 200 : CGFloat(sqrt((cp.x - bpx) * (cp.x - bpx) + cp.y * cp.y + (cp.z - bpz) * (cp.z - bpz)))
+    }
+}
+
+/// Optional real characters + motion-capture clips. Drop files into ~/Library/Application Support/FootballManager/Models/:
+///   player.dae|usdz|scn          skinned character (e.g. a Mixamo character exported "with skin", FBX→DAE)
+///   idle / walk / jog / run / kick / celebrate / dive .dae   animation clips (Mixamo "without skin")
+enum CharacterAssets {
+    static var dir: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("FootballManager/Models", isDirectory: true) }
+    static func findURL(_ base: String) -> URL? {
+        for e in ["usdz", "dae", "scn", "obj"] { let u = dir.appendingPathComponent("\(base).\(e)"); if FileManager.default.fileExists(atPath: u.path) { return u } }
+        return nil
+    }
+    static let available: Bool = findURL("player") != nil
+    static var cache: [String: SCNAnimation] = [:]
+    static func clip(_ name: String) -> SCNAnimation? {
+        if let c = cache[name] { return c }
+        guard let u = findURL(name), let sc = try? SCNScene(url: u, options: nil) else { return nil }
+        var found: SCNAnimation?
+        sc.rootNode.enumerateHierarchy { n, stop in
+            if found == nil, let k = n.animationKeys.first, let pl = n.animationPlayer(forKey: k) { found = pl.animation; stop.pointee = true }
+        }
+        guard let f = found else { return nil }
+        f.repeatCount = ["kick", "dive"].contains(name) ? 1 : (name == "celebrate" ? 3 : .infinity)
+        f.blendInDuration = 0.2; f.blendOutDuration = 0.2; f.isRemovedOnCompletion = false
+        cache[name] = f; return f
+    }
+    static func clips() -> [(String, SCNAnimation)] { ["idle", "walk", "jog", "run", "kick", "celebrate", "dive"].compactMap { n in clip(n).map { (n, $0) } } }
+    static func make(kitA: NSColor, kitB: NSColor, skin: NSColor, hair: NSColor, height: CGFloat) -> (node: SCNNode, holder: SCNNode)? {
+        guard let u = findURL("player"), let sc = try? SCNScene(url: u, options: nil) else { return nil }
+        let holder = SCNNode()
+        for c in sc.rootNode.childNodes { holder.addChildNode(c) }
+        let (mn, mx) = holder.boundingBox; let h = mx.y - mn.y
+        guard h > 0.001 else { return nil }
+        let k = 1.8 * height / h
+        holder.scale = SCNVector3(k, k, k); holder.position.y = -mn.y * k
+        holder.enumerateHierarchy { n, _ in
+            for m in n.geometry?.materials ?? [] {
+                let nm = (m.name ?? "").lowercased()
+                let c: NSColor
+                if nm.contains("hair") || nm.contains("brow") || nm.contains("lash") { c = hair }
+                else if nm.contains("skin") || nm.contains("body") || nm.contains("face") || nm.contains("head") || nm.contains("hand") || nm.contains("eye") { c = skin }
+                else if nm.contains("pant") || nm.contains("bottom") || nm.contains("short") || nm.contains("leg") { c = kitB }
+                else if nm.contains("shoe") || nm.contains("boot") { c = NSColor(calibratedWhite: 0.08, alpha: 1) }
+                else { c = kitA }
+                m.lightingModel = .physicallyBased; m.diffuse.contents = c; m.roughness.contents = 0.7
+            }
+        }
+        let wrap = SCNNode(); wrap.addChildNode(holder)
+        return (wrap, holder)
     }
 }
 
@@ -279,6 +344,17 @@ struct MatchPitch3D: NSViewRepresentable {
     static func ns(_ hex: Int) -> NSColor { NSColor(calibratedRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1) }
 
     static func makeRunner(_ p: Player, club: Club, home: Bool, gk: Bool) -> Stage3D.Runner {
+        if CharacterAssets.available {
+            let skinC = ns(AvatarPalette.skin[clamp(p.look.skin, 0, 5)]), hairC = ns(AvatarPalette.hair[clamp(p.look.hairColor, 0, 5)])
+            let kA = gk ? NSColor(calibratedRed: 0.97, green: 0.78, blue: 0.08, alpha: 1) : ns(club.colorA), kB = gk ? NSColor(calibratedWhite: 0.1, alpha: 1) : ns(club.colorB)
+            if let ch = CharacterAssets.make(kitA: kA, kitB: kB, skin: skinC, hair: hairC, height: CGFloat(0.97 + Double(p.id % 11) * 0.007)) {
+                let root = SCNNode(); let body = SCNNode(); body.addChildNode(ch.node); root.addChildNode(body)
+                for (name, anim) in CharacterAssets.clips() { let pl = SCNAnimationPlayer(animation: anim); ch.holder.addAnimationPlayer(pl, forKey: name); pl.stop() }
+                ch.holder.animationPlayer(forKey: "idle")?.play()
+                var r = Stage3D.Runner(node: root, body: body, legL: SCNNode(), legR: SCNNode(), kneeL: SCNNode(), kneeR: SCNNode(), armL: SCNNode(), armR: SCNNode(), elbL: SCNNode(), elbR: SCNNode(), home: home, phase: 0, gk: gk)
+                r.model = true; r.charRoot = ch.holder; r.clip = "idle"; return r
+            }
+        }
         let skin = ns(AvatarPalette.skin[clamp(p.look.skin, 0, 5)])
         let hairC = ns(AvatarPalette.hair[clamp(p.look.hairColor, 0, 5)])
         let kitA = gk ? NSColor(calibratedRed: 0.97, green: 0.78, blue: 0.08, alpha: 1) : ns(club.colorA)
@@ -420,6 +496,18 @@ struct MatchPitch3D: NSViewRepresentable {
             n.position = SCNVector3(0, 1.0 + hS / 2 * cos(alpha), -(hS / 2 * sin(alpha))); holder.addChildNode(n); scene.rootNode.addChildNode(holder)
         }
         match.crowdMaterials = mats
+        // camera flashes in the stands
+        for (cx, cz, w, ang) in [(0.0, -(W / 2 + 22), L + 20, 0.0), (0.0, W / 2 + 22, L + 20, Double.pi), (-(L / 2 + 24), 0.0, W + 10, Double.pi / 2), (L / 2 + 24, 0.0, W + 10, -Double.pi / 2)] {
+            let ps = SCNParticleSystem(); ps.birthRate = 55; ps.particleLifeSpan = 0.16; ps.particleLifeSpanVariation = 0.1; ps.particleSize = 0.5; ps.particleColor = NSColor(calibratedWhite: 1, alpha: 1)
+            ps.emitterShape = SCNPlane(width: CGFloat(w), height: 22); ps.blendMode = .additive; ps.particleVelocity = 0; ps.isLightingEnabled = false
+            let n = SCNNode(); n.position = SCNVector3(cx, 11, cz); n.eulerAngles.y = CGFloat(ang); n.addParticleSystem(ps); scene.rootNode.addChildNode(n)
+        }
+        // smoke flares lit behind each goal
+        for sx in [-1.0, 1.0] {
+            let fl = SCNParticleSystem(); fl.birthRate = 14; fl.particleLifeSpan = 4; fl.particleSize = 1.4; fl.particleSizeVariation = 0.6; fl.particleColor = NSColor(calibratedRed: 0.9, green: 0.15, blue: 0.1, alpha: 0.35)
+            fl.particleVelocity = 2.5; fl.acceleration = SCNVector3(0, 0.6, 0); fl.spreadingAngle = 25; fl.emittingDirection = SCNVector3(0, 1, 0); fl.blendMode = .alpha; fl.isLightingEnabled = false
+            let n = SCNNode(); n.position = SCNVector3(CGFloat(sx) * (L / 2 + 18), 4, 9); n.addParticleSystem(fl); scene.rootNode.addChildNode(n)
+        }
         // LED ribbon + advertising boards
         let ad = adTexture(club.name.uppercased(), a: ns(club.colorA), b: ns(club.colorB))
         let adM = SCNMaterial(); adM.diffuse.contents = ad; adM.emission.contents = ad; adM.emission.intensity = 1.1; adM.lightingModel = .constant; adM.diffuse.wrapS = .repeat
@@ -553,6 +641,16 @@ struct MatchPitch3D: NSViewRepresentable {
                     // hair
                     hairs.randomElement()!.blended(withFraction: 1 - shade, of: .black)?.setFill()
                     NSBezierPath(ovalIn: NSRect(x: x + w * 0.25, y: y + rowH * 0.58 + w * 0.3, width: w * 0.5, height: w * 0.26)).fill()
+                    let roll = Double.random(in: 0...1, using: &g)
+                    if roll < 0.09 {                                  // arms in the air
+                        skin.blended(withFraction: 1 - shade, of: .black)?.setFill()
+                        NSRect(x: x + w * 0.08, y: y + rowH * 0.5, width: 3.2, height: rowH * 0.55).fill(); NSRect(x: x + w * 0.82, y: y + rowH * 0.5, width: 3.2, height: rowH * 0.55).fill()
+                    } else if roll < 0.15 {                           // beanie / cap
+                        a.blended(withFraction: 1 - shade, of: .black)?.setFill(); NSBezierPath(ovalIn: NSRect(x: x + w * 0.24, y: y + rowH * 0.58 + w * 0.26, width: w * 0.52, height: w * 0.3)).fill()
+                    } else if roll < 0.24 {                           // striped shirt
+                        b.blended(withFraction: 1 - shade, of: .black)?.setFill(); for k in 0..<3 { NSRect(x: x + 3 + CGFloat(k) * (w / 3.2), y: y + 1, width: 3, height: rowH * 0.55).fill() }
+                    }
+                    NSColor.black.withAlphaComponent(0.18).setFill(); NSRect(x: x + w * 0.55, y: y, width: w * 0.45, height: rowH * 0.6).fill()      // side shading
                     if Double.random(in: 0...1, using: &g) < 0.07 { a.setFill(); NSRect(x: x + w * 0.1, y: y + rowH * 0.45, width: w * 0.8, height: 5).fill() }     // scarf
                     if Double.random(in: 0...1, using: &g) < 0.012 { NSColor.white.setFill(); NSBezierPath(ovalIn: NSRect(x: x + w * 0.4, y: y + rowH * 0.8, width: 4, height: 4)).fill() }   // phone light
                     x += w + CGFloat.random(in: -1...2, using: &g)

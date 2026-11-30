@@ -206,6 +206,11 @@ struct InboxView: View {
         case .renewContract(let pid): Button("Open contract talks") { renewPlayer = pid }.buttonStyle(.borderedProminent).tint(Theme.accent)
         case .player(let pid): Button("View player") { store.openPlayerId = pid }
         case .match(let fid): if w.fixtures.first(where: { $0.id == fid })?.played == true { Button("Match report") { reportFixture = fid } } else { Button("Go to Tactics") { store.selection = .tactics } }
+        case .jobOffer(let cid):
+            HStack {
+                Button("Accept job at \(w.clubName(cid))") { store.mutate { BoardEngine.acceptJob(&$0, clubId: cid); Inbox.resolve(&$0, action: m.action) }; store.selection = .home }.buttonStyle(.borderedProminent).tint(Theme.accent)
+                Button("Decline") { store.mutate { Inbox.resolve(&$0, action: m.action) } }
+            }
         case .boardFunds(let amt): Button("Accept \(Fmt.money(amt))") { store.mutate { $0.clubs[$0.userClubId]!.transferBudget += amt; Inbox.resolve(&$0, action: m.action) } }.buttonStyle(.borderedProminent).tint(Theme.accent)
         default: EmptyView()
         }
