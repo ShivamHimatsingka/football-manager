@@ -11,6 +11,27 @@ enum AIManager {
         w.clubs[clubId] = club
     }
 
+    /// After a formation/shape change: keep the players you already chose and re-seat them in the best slots.
+    static func refitLineup(_ w: inout World, clubId: Int) {
+        guard var club = w.clubs[clubId] else { return }
+        let slots = club.tactics.slots
+        let current = club.lineup.filter { $0 >= 0 }.compactMap { w.players[$0] }.filter { $0.clubId == clubId && $0.isAvailable(w.date) }
+        if current.count < 7 { autoPickLineup(&w, clubId: clubId); return }
+        var pairs: [(Double, Int, Int)] = []
+        for (si, s) in slots.enumerated() { for p in current { pairs.append((score(p, s.pos) - (s.pos == .GK && p.position != .GK ? 100 : 0), si, p.id)) } }
+        pairs.sort { $0.0 > $1.0 }
+        var xi = Array(repeating: -1, count: slots.count); var usedSlot = Set<Int>(), used = Set<Int>()
+        for (_, si, pid) in pairs where !usedSlot.contains(si) && !used.contains(pid) { xi[si] = pid; usedSlot.insert(si); used.insert(pid) }
+        for si in xi.indices where xi[si] == -1 {
+            let rest = pool(w, clubId).filter { !used.contains($0.id) }
+            if let p = rest.max(by: { score($0, slots[si].pos) < score($1, slots[si].pos) }) { xi[si] = p.id; used.insert(p.id) }
+        }
+        club.lineup = xi
+        club.bench = club.bench.filter { !used.contains($0) && w.players[$0]?.isAvailable(w.date) == true }
+        if club.bench.count < 7 { for p in pool(w, clubId).filter({ !used.contains($0.id) && !club.bench.contains($0.id) }).sorted(by: { $0.overall > $1.overall }) where club.bench.count < 7 { club.bench.append(p.id) } }
+        w.clubs[clubId] = club
+    }
+
     static func pool(_ w: World, _ clubId: Int) -> [Player] {
         w.players.dict.values.filter { $0.clubId == clubId && $0.isAvailable(w.date) }
     }
@@ -101,18 +122,24 @@ enum AIManager {
 enum MatchService {
     static func makeTeam(_ w: World, clubId: Int, isHome: Bool) -> MatchTeam {
         let club = w.club(clubId)
-        func mp(_ p: Player, _ pos: Position) -> MatchPlayer {
-            MatchPlayer(id: p.id, name: p.shortName, slotPos: pos, natural: p.position, attrs: p.attrs, overall: p.overall, fitModifier: p.fit(at: pos),
+        func mp(_ p: Player, _ pos: Position, depth: Double = 0) -> MatchPlayer {
+            var m = MatchPlayer(id: p.id, name: p.shortName, slotPos: pos, natural: p.position, attrs: p.attrs, overall: p.overall, fitModifier: p.fit(at: pos),
                         energy: p.fitness, morale: p.morale, sharpness: p.sharpness, form: p.form, instruction: p.instruction, personality: p.personality,
                         injuryProne: p.injuryProne, isHome: isHome)
+            m.depthShift = depth; return m
         }
         var pitch: [MatchPlayer] = []
         for (i, pid) in club.lineup.enumerated() where i < club.tactics.slots.count {
-            if let p = w.players[pid] { pitch.append(mp(p, club.tactics.slots[i].pos)) }
+            if let p = w.players[pid] { let sl = club.tactics.slots[i]; pitch.append(mp(p, sl.pos, depth: sl.pos == .GK ? 0 : sl.y - sl.pos.coord.y)) }
         }
         let bench = club.bench.compactMap { w.players[$0] }.map { mp($0, $0.position) }
+        // a leader wearing the armband steadies the side
+        var captainBonus = 0.0
+        if let cid = club.tactics.captainId ?? pitch.max(by: { $0.overall < $1.overall })?.id, let cap = pitch.first(where: { $0.id == cid }) {
+            switch cap.personality { case .leader: captainBonus = 4; case .determined, .professional: captainBonus = 2; case .temperamental: captainBonus = -2; default: captainBonus = 0.5 }
+        }
         return MatchTeam(clubId: clubId, name: club.name, short: club.shortName, colorA: club.colorA, colorB: club.colorB, pitch: pitch, bench: bench,
-                         tactics: club.tactics, chemistry: club.chemistry, managerAbility: club.manager.ability, assistantAbility: w.bestStaff(clubId, .assistant))
+                         tactics: club.tactics, chemistry: club.chemistry + captainBonus, managerAbility: club.manager.ability, assistantAbility: w.bestStaff(clubId, .assistant))
     }
 
     static func attendance(_ w: World, fixture f: Fixture) -> Int {

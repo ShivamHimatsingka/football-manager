@@ -17,6 +17,7 @@ struct MatchPlayer: Identifiable {
     var personality: Personality
     var injuryProne: Int
     var isHome: Bool
+    var depthShift = 0.0          // how much higher (+) or deeper (-) than the role's normal spot the manager placed this slot
     // tracking
     var goals = 0, assists = 0, shots = 0, onTarget = 0, yellow = 0, red = 0, saves = 0, fouls = 0, keyPasses = 0, tackles = 0
     var minutesOn = 0
@@ -140,6 +141,8 @@ final class MatchEngine {
             var att = p.a(.shooting) * 0.2 + p.a(.finishing) * 0.26 + p.a(.dribbling) * 0.14 + p.a(.pace) * 0.14 + p.a(.positioning) * 0.12 + p.a(.passing) * 0.08 + p.a(.acceleration) * 0.06
             var def = p.a(.tackling) * 0.24 + p.a(.marking) * 0.24 + p.a(.positioning) * 0.18 + p.a(.strength) * 0.1 + p.a(.heading) * 0.1 + p.a(.decisions) * 0.08 + p.a(.workRate) * 0.06
             // instructions
+            let ds = clamp(p.depthShift, -0.45, 0.45)
+            att *= 1 + ds * 0.9; def *= 1 - ds * 0.9; ctl *= 1 + ds * 0.1
             switch p.instruction {
             case .getForward: att *= 1.08; def *= 0.92
             case .stayBack: att *= 0.92; def *= 1.08
@@ -432,7 +435,8 @@ final class MatchEngine {
 
     func takePenalty(homeBall: Bool) {
         let t = homeBall ? home : away
-        let taker = t.pitch.filter { $0.slotPos != .GK }.max { ($0.a(.finishing) + $0.a(.composure)) < ($1.a(.finishing) + $1.a(.composure)) }
+        let chosen = t.tactics.penaltyTakerId.flatMap { id in t.pitch.first { $0.id == id } }
+        let taker = chosen ?? t.pitch.filter { $0.slotPos != .GK }.max { ($0.a(.finishing) + $0.a(.composure)) < ($1.a(.finishing) + $1.a(.composure)) }
         guard let tk = taker else { return }
         modify(homeBall, tk.id) { $0.shots += 1 }
         if homeBall { home.stats.shots += 1; home.stats.xg += 0.78 } else { away.stats.shots += 1; away.stats.xg += 0.78 }
@@ -558,6 +562,7 @@ final class MatchEngine {
         var outP = pitch[oi]
         var inP = bench[benchIndex]
         inP.slotPos = outP.slotPos
+        inP.depthShift = outP.depthShift
         inP.started = false
         inP.fitModifier = inP.natural == inP.slotPos ? 1.0 : max(0.6, 1 - Position.distance(inP.natural, inP.slotPos) * 0.32)
         if inP.slotPos == .GK && inP.natural != .GK { inP.fitModifier = 0.3 }

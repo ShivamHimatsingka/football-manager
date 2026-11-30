@@ -21,32 +21,6 @@ def get(url, binary=False, tries=4):
             time.sleep(2 * (t + 1))
     return None
 
-# ---- motion-capture character (idle / walk / run clips) used to animate the 3D players
-models = os.path.join(BASE, "Models"); os.makedirs(models, exist_ok=True)
-mo = os.path.join(models, "mocap.glb")
-if not os.path.exists(mo):
-    g = get("https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb", binary=True)
-    if g and len(g) > 100000: open(mo, "wb").write(g); print("mocap.glb downloaded (Mixamo X Bot clips via three.js examples; Adobe/Mixamo terms apply, personal use)")
-    else: print("could not download mocap.glb; the game will use procedural gait")
-else: print("mocap.glb present")
-
-av = os.path.join(models, "avatar.glb")
-if not os.path.exists(av):
-    g = get("https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/readyplayer.me.glb", binary=True)
-    if g and len(g) > 100000: open(av, "wb").write(g); print("avatar.glb downloaded (Ready Player Me sample avatar via the three.js examples repo; personal use)")
-    else: print("could not download avatar.glb; the game will use the built-in procedural players")
-else: print("avatar.glb present")
-
-# ---- photographic pitch detail + night HDRI (CC0, Poly Haven)
-for name, url in [("pitch_diffuse.jpg", "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_diff_1k.jpg"),
-                  ("pitch_normal.jpg", "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_nor_gl_1k.jpg"),
-                  ("pitch_rough.jpg", "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_rough_1k.jpg"),
-                  ("stadium.hdr", "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/moonlit_golf_1k.hdr")]:
-    out = os.path.join(models, name)
-    if not os.path.exists(out):
-        g = get(url, binary=True)
-        if g and len(g) > 50000: open(out, "wb").write(g); print(name, "downloaded (CC0, polyhaven.com)")
-
 # ---- player photos
 photos = os.path.join(BASE, "Photos"); os.makedirs(photos, exist_ok=True)
 todo = [p for p in data["players"] if p.get("img")]

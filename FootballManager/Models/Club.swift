@@ -47,8 +47,17 @@ enum PassingStyle: Int, Codable, CaseIterable, Identifiable {
     var label: String { ["Short Passing", "Mixed", "Direct / Long"][rawValue] }
 }
 
+struct SavedFormation: Codable, Identifiable, Equatable {
+    var id: Int
+    var name: String
+    var slots: [TacticSlot]
+}
+
 struct Tactics: Codable, Equatable {
     var formation: FormationKind = .f433
+    var customName: String? = nil
+    var captainId: Int? = nil
+    var penaltyTakerId: Int? = nil
     var slots: [TacticSlot] = FormationKind.f433.slots
     var mentality: Mentality = .balanced
     var defensiveLine: Int = 3      // 1 deep ... 5 very high
@@ -64,8 +73,15 @@ struct Tactics: Codable, Equatable {
 
     mutating func setFormation(_ f: FormationKind) {
         formation = f
-        if f != .custom { slots = f.slots }
+        if f != .custom { slots = f.slots; customName = nil }
     }
+    /// e.g. "4-3-3" counted from where the slots actually are (so custom shapes get a real name)
+    var derivedName: String {
+        var d = 0, m = 0, a = 0
+        for s in slots where s.pos != .GK { if s.y < 0.34 { d += 1 } else if s.y < 0.74 { m += 1 } else { a += 1 } }
+        return "\(d)-\(m)-\(a)"
+    }
+    var shapeName: String { formation == .custom ? (customName ?? derivedName) + " (custom)" : formation.rawValue }
     mutating func applyStyle(_ s: PlayStyle) {
         counterAttack = false; possessionPlay = false; directFootball = false; highPress = false; lowBlock = false
         switch s {
@@ -256,6 +272,7 @@ struct Club: Codable, Identifiable {
     var titles: Int = 0
     var bestFinish: Int = 99
     var autoPick = true
+    var savedFormations: [SavedFormation]? = nil
     var lastXI: [Int] = []
     var fanSatisfaction: Double = 65
     var ticketHolders: Int { seasonTicketHolders }

@@ -1,5 +1,29 @@
 import Foundation
 
+/// Adds defaults for fields introduced after a save was written, so older careers keep loading.
+enum Migration {
+    static func patch(_ root: inout [String: Any]) {
+        func ensure(_ d: inout [String: Any], _ k: String, _ v: Any) { if d[k] == nil { d[k] = v } }
+        ensure(&root, "realMode", false); ensure(&root, "usedNames", [String]()); ensure(&root, "pendingAwards", [Any]())
+        ensure(&root, "matchesPlayedByUserSeasonStart", 0); ensure(&root, "daysSinceAutosave", 0); ensure(&root, "prizePaid", false)
+        ensure(&root, "seasonEnded", false); ensure(&root, "dismissalOffers", [Int]()); ensure(&root, "simDetail", "Standard"); ensure(&root, "phase", "active")
+        ensure(&root, "totalDaysPlayed", 0); ensure(&root, "matchesPlayedByUser", 0); ensure(&root, "userSeasonResults", [Int]())
+        if var players = root["players"] as? [[String: Any]] {
+            for i in players.indices {
+                ensure(&players[i], "look", ["skin": 1, "hairStyle": 1, "hairColor": 1, "beard": 0, "real": false]); ensure(&players[i], "isReal", false)
+                ensure(&players[i], "bonusAppsLeft", 0); ensure(&players[i], "bonusAmount", 0); ensure(&players[i], "bonusToClub", -1)
+                ensure(&players[i], "wantsNewContract", false); ensure(&players[i], "monthMinutes", 0); ensure(&players[i], "joinedClub", ["day": 18000])
+                ensure(&players[i], "unhappy", false); ensure(&players[i], "recentRatings", [Double]())
+            }
+            root["players"] = players
+        }
+        if var clubs = root["clubs"] as? [[String: Any]] {
+            for i in clubs.indices { ensure(&clubs[i], "lastXI", [Int]()); ensure(&clubs[i], "fanSatisfaction", 65.0); ensure(&clubs[i], "autoPick", true) }
+            root["clubs"] = clubs
+        }
+    }
+}
+
 enum SaveError: Error, LocalizedError {
     case io(String)
     var errorDescription: String? { if case .io(let s) = self { return s }; return nil }
@@ -24,7 +48,12 @@ enum SaveManager {
     }
     static func decode(_ d: Data) throws -> World {
         let json = try (d as NSData).decompressed(using: .lzfse) as Data
-        return try JSONDecoder().decode(World.self, from: json)
+        if let w = try? JSONDecoder().decode(World.self, from: json) { return w }
+        // older save: fill in fields added by later versions, then try again
+        guard var root = try JSONSerialization.jsonObject(with: json) as? [String: Any] else { throw SaveError.io("Save file is not valid.") }
+        Migration.patch(&root)
+        let fixed = try JSONSerialization.data(withJSONObject: root)
+        return try JSONDecoder().decode(World.self, from: fixed)
     }
 
     @discardableResult

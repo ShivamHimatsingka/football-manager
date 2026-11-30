@@ -261,30 +261,58 @@ final class DecisionImpactTests: XCTestCase {
 }
 
 
-final class MocapRigTests: XCTestCase {
-    func testMocapRetargetingProducesHumanGait() throws {
-        guard let rig = MocapRig.shared else { throw XCTSkip("mocap.glb not installed") }
-        var maxThigh: Float = 0, maxKnee: Float = 0, minThigh: Float = 0, idleSwing: Float = 0
-        for i in 0..<40 { let p = rig.pose("run", Float(i) * 0.02); maxThigh = max(maxThigh, p.thighL, p.thighR); minThigh = min(minThigh, p.thighL, p.thighR); maxKnee = max(maxKnee, p.thighL - p.shinL, p.thighR - p.shinR) }
-        for i in 0..<40 { let p = rig.pose("idle", Float(i) * 0.05); idleSwing = max(idleSwing, abs(p.thighL)) }
-        print("MOCAP run thigh range", minThigh, maxThigh, "knee flex", maxKnee, "idle thigh", idleSwing)
-        XCTAssertGreaterThan(maxThigh - minThigh, 0.8, "running swings the legs through a wide arc")
-        XCTAssertGreaterThan(maxKnee, 0.8, "running bends the knee")
-        XCTAssertLessThan(idleSwing, 0.35, "standing still barely moves the legs")
-        let walk = rig.pose("walk", 0.3), run = rig.pose("run", 0.2)
-        XCTAssertTrue(abs(walk.armL) < 1.4 && abs(run.armR) < 2.2)
+@MainActor
+final class FormationTests: XCTestCase {
+    func world() -> World { var w = RealWorld.newWorld(careerName: "f", managerName: "t", difficulty: .normal, seed: 31)!; WorldGenerator.startCareer(&w, clubId: 4); return w }
+
+    func testChangingFormationKeepsYourPlayers() {
+        var w = world(); let uid = w.userClubId
+        let before = Set(w.club(uid).lineup)
+        w.clubs[uid]!.tactics.setFormation(.f352)
+        AIManager.refitLineup(&w, clubId: uid)
+        XCTAssertEqual(Set(w.club(uid).lineup), before, "same eleven, re-seated")
+        XCTAssertEqual(w.club(uid).lineup.count, 11)
+        XCTAssertEqual(w.club(uid).lineup.filter { $0 >= 0 }.count, 11)
     }
-}
-
-
-final class AvatarKitTests: XCTestCase {
-    func testAvatarLoadsAndDresses() throws {
-        guard let kit = AvatarKit.shared else { throw XCTSkip("avatar.glb not installed") }
-        let inst = kit.instantiate(kitA: .red, kitB: .white, skin: 2, hair: .brown, beard: 1, bald: false, boot: .black, height: 1.0, number: 9, surname: "Test")
-        var skinned = 0; inst.wrap.enumerateHierarchy { n, _ in if n.skinner != nil { skinned += 1 } }
-        XCTAssertGreaterThan(skinned, 8, "head, eyes, teeth, body parts plus tailored kit pieces are skinned meshes")
-        inst.apply(thighL: 0.6, shinL: 0.2, thighR: -0.3, shinR: -0.9, armL: -0.4, foreL: -0.9, armR: 0.5, foreR: 0.3)
-        let (mn, mx) = inst.wrap.boundingBox
-        XCTAssertGreaterThan(mx.y - mn.y, 1.2)
+    func testCustomShapeIsKeptAndSaved() throws {
+        var w = world(); let uid = w.userClubId
+        w.clubs[uid]!.tactics.slots[9].y = 0.95; w.clubs[uid]!.tactics.slots[9].x = 0.2
+        w.clubs[uid]!.tactics.formation = .custom; w.clubs[uid]!.tactics.customName = "Mine"
+        w.clubs[uid]!.savedFormations = [SavedFormation(id: 1, name: "Mine", slots: w.clubs[uid]!.tactics.slots)]
+        let w2 = try SaveManager.decode(try SaveManager.encode(w))
+        XCTAssertEqual(w2.club(uid).tactics.slots[9].x, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(w2.club(uid).tactics.formation, .custom)
+        XCTAssertEqual(w2.club(uid).savedFormations?.first?.name, "Mine")
+        XCTAssertTrue(w2.club(uid).tactics.shapeName.contains("custom"))
+    }
+    func testPlacingSlotsHigherShiftsAttackAndDefence() {
+        var w = world(); let uid = w.userClubId
+        let f = w.fixtures.first { $0.home == uid && !$0.isFriendly } ?? w.fixtures.first { !$0.isFriendly }!
+        w.clubs[uid]!.tactics.setFormation(.f433)
+        let eng = MatchService.makeEngine(&w, fixture: f, commentary: false)
+        let userHome = f.home == uid
+        eng.recalc(); let base = userHome ? eng.strengths.0 : eng.strengths.1
+        if userHome { for i in eng.home.pitch.indices where eng.home.pitch[i].slotPos != .GK { eng.home.pitch[i].depthShift = 0.3 } }
+        else { for i in eng.away.pitch.indices where eng.away.pitch[i].slotPos != .GK { eng.away.pitch[i].depthShift = 0.3 } }
+        eng.invalidate(); let pushed = userHome ? eng.strengths.0 : eng.strengths.1
+        XCTAssertGreaterThan(pushed.attack, base.attack); XCTAssertLessThan(pushed.defense, base.defense)
+    }
+    func testOldSavesStillLoad() throws {
+        let w = world()
+        let json = try (SaveManager.encode(w) as NSData).decompressed(using: .lzfse) as Data
+        var root = try JSONSerialization.jsonObject(with: json) as! [String: Any]
+        root["realMode"] = nil; root["usedNames"] = nil
+        var players = root["players"] as! [[String: Any]]
+        for i in players.indices { players[i]["look"] = nil; players[i]["isReal"] = nil }
+        root["players"] = players
+        let broken = try (JSONSerialization.data(withJSONObject: root) as NSData).compressed(using: .lzfse) as Data
+        let loaded = try SaveManager.decode(broken)
+        XCTAssertEqual(loaded.players.count, w.players.count)
+        XCTAssertFalse(loaded.players.all.first!.isReal)
+    }
+    func testAssistantAdviceExists() {
+        let w = world()
+        XCTAssertNotNil(AssistantAdvice.suggest(w))
+        XCTAssertFalse(KeyDates.upcoming(w).isEmpty)
     }
 }

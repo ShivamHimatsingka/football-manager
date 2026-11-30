@@ -75,6 +75,16 @@ struct FixturesView: View {
             HStack { ScreenHeader(title: "Fixtures & Results"); Spacer()
                 Picker("", selection: $mode) { Text("My fixtures").tag(0); Text("All matches").tag(1) }.pickerStyle(.segmented).frame(width: 220)
                 if mode == 1 { Picker("", selection: $div) { Text("Div 1").tag(1); Text("Div 2").tag(2) }.pickerStyle(.segmented).frame(width: 140); Stepper("Round \(round)", value: $round, in: 1...max(1, (w.clubsPerDivision - 1) * 2)).frame(width: 140) } }
+            if mode == 0 {
+                Panel(title: "Key dates", icon: "calendar.badge.clock") {
+                    ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) {
+                        ForEach(KeyDates.upcoming(w), id: \.1) { d, text, icon in
+                            VStack(alignment: .leading, spacing: 2) { Image(systemName: icon).foregroundStyle(Theme.accent); Text(text).font(.callout.weight(.semibold)).lineLimit(2); Text(Fmt.date(d) + " • in \(max(0, d - w.date))d").font(.caption).foregroundStyle(.secondary) }
+                                .padding(10).frame(width: 190, alignment: .leading).background(Color.primary.opacity(0.05)).clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    } }
+                }
+            }
             let list = mode == 0 ? w.userFixtures() : w.fixtures.filter { $0.division == div && $0.round == round }
             List(list) { f in
                 HStack {
@@ -257,5 +267,28 @@ struct SettingsView: View {
                 ForEach(saves.prefix(8)) { s in HStack { Text("\(s.careerName) – \(s.clubName), \(Fmt.season(s.season))\(s.isAuto ? " (auto)" : "")"); Spacer(); Text(s.savedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) } }
             }
         }.formStyle(.grouped).padding(8)
+    }
+}
+
+
+enum KeyDates {
+    static func upcoming(_ w: World) -> [(GameDate, String, String)] {
+        var out: [(GameDate, String, String)] = []
+        let y = w.date.year
+        if let f = w.nextUserFixture() { out.append((f.date, "Next match v \(w.clubShort(f.home == w.userClubId ? f.away : f.home))", "sportscourt")) }
+        // transfer windows
+        for (open, close, name) in [(GameDate(y, 1, 1), GameDate(y, 1, 31), "January"), (GameDate(y, 7, 1), GameDate(y, 8, 31), "Summer"), (GameDate(y + 1, 1, 1), GameDate(y + 1, 1, 31), "January")] {
+            if open >= w.date { out.append((open, "\(name) transfer window opens", "arrow.left.arrow.right")) }
+            if close >= w.date && open <= w.date.adding(days: 365) { out.append((close, "\(name) window closes", "clock.badge.exclamationmark")) }
+        }
+        let last = SeasonEngine.lastLeagueDate(w)
+        if last >= w.date { out.append((last, "Final league matchday", "flag.checkered")) }
+        let awards = GameDate(last.year, 5, 25); if awards >= w.date { out.append((awards, "Season awards ceremony", "trophy")) }
+        let end = GameDate(w.date.month >= 7 ? y + 1 : y, 6, 30); out.append((end, "Contracts expire • season ends", "doc.text"))
+        out.append((GameDate(w.date.month >= 7 ? y + 1 : y, 7, 1), "Youth intake & new season", "graduationcap"))
+        let expiring = w.squad(of: w.userClubId).filter { $0.contractEnd <= w.season + 1 }.count
+        if expiring > 0 { out.append((end, "\(expiring) of your players out of contract", "exclamationmark.triangle")) }
+        for d in w.deals.filter({ $0.clubId == w.userClubId && $0.end.day - w.date.day < 150 }).prefix(2) { out.append((d.renewalDate > w.date ? d.renewalDate : d.end, "Renew \(d.sponsor)", "signature")) }
+        return Array(out.filter { $0.0 >= w.date }.sorted { $0.0 < $1.0 }.prefix(9))
     }
 }
