@@ -311,7 +311,7 @@ struct StaffView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 ScreenHeader(title: "Staff", subtitle: "Weekly staff wages \(Fmt.money(w.staffWageBill(w.userClubId)))")
-                if w.realMode { Text("Backroom staff names are generated placeholders: no free database lists real coaches, scouts or physios. Real head coaches are used as the managers of AI clubs.").font(.caption).foregroundStyle(Theme.warn) }
+                if w.realMode { Text("Backroom staff at the 10 simulated divisions are real people from Transfermarkt; roles a club does not list, and free agents, are generated. Players abroad have no staff.").font(.caption).foregroundStyle(Theme.warn) }
                 Panel(title: "My backroom team") {
                     VStack(spacing: 2) {
                         ForEach(StaffRole.allCases) { role in

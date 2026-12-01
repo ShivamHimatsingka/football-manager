@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Download player photos (Wikimedia Commons) and club crests (Wikipedia) for the real-clubs mode.
+"""Download player photos and club crests (Transfermarkt; Wikipedia as a fallback for crests) for the real-clubs mode.
 Run once after installing:  python3 tools/fetch_assets.py
 Files go to ~/Library/Application Support/FootballManager/{Photos,Logos}. Re-running skips what already exists.
-Photos are freely licensed (see each file's Commons page); crests are club trademarks, used here for private, non-commercial use."""
+Photos and crests belong to their owners / Transfermarkt; they are fetched for private, non-commercial use only."""
 import json, os, re, sys, time, urllib.parse, urllib.request
 
-UA = "FootballManagerAssets/0.0.15 (personal project)"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 BASE = os.path.expanduser("~/Library/Application Support/FootballManager")
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FootballManager", "Resources", "real_world.json")
 if not os.path.exists(DATA):
@@ -28,9 +28,9 @@ ok = 0
 for i, p in enumerate(todo):
     out = os.path.join(photos, p["name"].replace("/", "-") + ".jpg")
     if os.path.exists(out): ok += 1; continue
-    img = get(p["img"] + "?width=240", binary=True)
+    img = get(p["img"] if "transfermarkt" in p["img"] else p["img"] + "?width=240", binary=True)
     if img and len(img) > 500: open(out, "wb").write(img); ok += 1
-    time.sleep(0.4)
+    time.sleep(0.15)
     if i % 50 == 0: print(f"photos {i}/{len(todo)}", flush=True)
 print(f"{ok}/{len(todo)} player photos available")
 
@@ -41,6 +41,9 @@ got = 0
 for c in data["clubs"]:
     out = os.path.join(logos, c["name"] + ".png")
     if os.path.exists(out): got += 1; continue
+    if c.get("logo", "").startswith("http"):
+        img = get(c["logo"], binary=True)
+        if img and len(img) > 500: open(out, "wb").write(img); got += 1; time.sleep(0.15); continue
     time.sleep(1.2)
     d = None
     for t in ([c["wiki"]] if c.get("wiki") else []) + [c["name"] + " F.C.", c["name"] + " A.F.C.", c["name"]]:

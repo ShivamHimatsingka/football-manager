@@ -140,6 +140,7 @@ struct Staff: Codable, Identifiable {
     var wage: Int             // weekly
     var contractEnd: Int      // year (30 June)
     var clubId: Int           // -1 = available
+    var real: Bool? = nil     // name/age/nationality taken from a real source
     var name: String { first + " " + last }
 }
 
@@ -175,6 +176,7 @@ struct Board: Codable {
     var objectives: [Objective] = []
     var warnings: Int = 0
     var fanMood: Double = 65
+    var ownerReal: Bool? = nil
     var lastFundsRequest: GameDate? = nil
     var lowStreak: Int = 0
     var youthAppsTarget = 0

@@ -9,7 +9,7 @@ A native macOS football management game (SwiftUI). Real clubs from England, Spai
 
 ## Install (macOS 14 Sonoma or newer)
 
-1. Download **FootballManager-0.0.15-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.16-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into **Applications**.
 3. The app is ad-hoc signed (not notarised). First launch: **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -41,9 +41,9 @@ A native macOS football management game (SwiftUI). Real clubs from England, Spai
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Older saves from earlier versions are upgraded automatically when loaded.
 
 ## What is real, and what isn't
-In *Real clubs* mode, **real**: clubs and their 2026-27 league placement (Wikipedia season pages), stadiums/capacities, founding years, players' names, birth dates, nationalities, photos (Wikidata / Wikimedia Commons), positions (from each player's Wikipedia infobox, falling back to Wikidata), and the **head coach** of every club (Wikidata).
-**Estimated**: player ratings. No free source publishes real FIFA/FM-style ratings, so each rating is derived from the player's Wikipedia prominence (number of language editions of his article), his club's standing, age and position, with a built-in list of ~340 well-known stars rated by hand. Treat ratings as informed estimates, not official values.
-**Generated placeholders**: backroom staff names, owners, sponsors, in-season youth intakes, and clearly labelled academy filler players where a Wikidata squad is incomplete. Clubs abroad only carry the real players found for them.
+In *Real clubs* mode, **real** (from Transfermarkt, cross-checked against ESPN, Wikipedia/Wikidata and web searches): all 198 clubs and their 2026-27 league placement (full divisions), stadiums/capacities, players' names, birth dates, nationalities, **exact positions** (Centre-Back, Left Winger, Defensive Midfield, ...), market values, photos and crests, the **head coach** of every club, and real **backroom staff** (assistants, goalkeeping/fitness coaches, scouts, physios, academy heads) plus owners/presidents.
+**Estimated**: player ratings. No free source publishes real FIFA/FM-style ratings, so each rating is derived from the player's Transfermarkt market value (shifted for age and position), with a built-in list of ~250 well-known stars rated by hand. Treat ratings as informed estimates, not official values.
+**Generated placeholders**: sponsors, staff roles a club does not list, free-agent staff, in-season youth intakes, and labelled academy filler players where a squad is thin. Data is a snapshot taken in December 2026, so a few coaches/players reflect moves made after the 1 June 2026 start date. Clubs abroad only carry real players.
 For your own roster, add `~/Library/Application Support/FootballManager/Database/players.csv`:
 `Name,Nationality,Position,BirthYear,Overall,Potential[,skin,hairStyle,hairColor,beard]`.
 

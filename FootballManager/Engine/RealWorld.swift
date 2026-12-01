@@ -1,12 +1,13 @@
 import Foundation
 
-/// Real clubs and players (sourced from Wikidata, squads as of 1 June 2026): top two divisions of England, Spain, Germany, Italy and France.
-/// Real: clubs, stadiums, capacities, founding years, players' names, birth dates, nationalities, positions, photos (Wikimedia Commons).
-/// Not real (no free source exists): attribute values/ratings (estimated), staff, sponsors, board owners, and academy filler players
-/// added where Wikidata has an incomplete squad.
+/// Real clubs and players: top two divisions of England, Spain, Germany, Italy and France (2026-27 membership and squads).
+/// Real (Transfermarkt, ESPN, Wikidata/Wikipedia): clubs, stadiums, players' names, birth dates, nationalities, positions, market values, photos,
+/// head coaches, backroom staff names and owners/presidents.
+/// Estimated: attribute values/ratings (derived from market value, age and known star ratings). Generated: sponsors, missing staff roles, and academy filler players.
 struct RWCoach: Codable { var name: String; var dob: String?; var nat: String? }
-struct RWClub: Codable { var qid: String; var name: String; var league: Int; var stadium: String; var cap: Int; var founded: Int; var city: String; var logo: String; var country: String?; var coach: RWCoach?; var wiki: String? }
-struct RWPlayer: Codable { var id: String; var name: String; var dob: String; var pos: String; var alt: [String]; var nat: String; var img: String; var club: String; var ovr: Int; var pot: Int; var est: Bool }
+struct RWClub: Codable { var qid: String; var name: String; var league: Int; var stadium: String; var cap: Int; var founded: Int; var city: String; var logo: String; var country: String?; var coach: RWCoach?; var wiki: String?; var tm: String?; var owner: String?; var staff: [RWStaff]? }
+struct RWStaff: Codable { var name: String; var role: String; var age: Int; var nat: String }
+struct RWPlayer: Codable { var id: String; var name: String; var dob: String; var pos: String; var alt: [String]; var nat: String; var img: String; var club: String; var ovr: Int; var pot: Int; var est: Bool; var val: Int?; var num: Int? }
 struct RWData: Codable { var clubs: [RWClub]; var players: [RWPlayer] }
 
 enum RealWorld {
@@ -59,13 +60,14 @@ enum RealWorld {
             let formation = [FormationKind.f433, .f442, .f4231, .f352, .f4141][w.rng.int(0...4)]
             let ps: PlayStyle = style == .youthDeveloper ? .possession : (style == .stable ? .counter : (style == .bigSpender ? .highPress : PlayStyle.allCases[w.rng.int(0...5)]))
             func lvl() -> Int { clamp(Int((Double(rep) / 6.2 + w.rng.gauss(0, 1.5)).rounded()), 2, 18) }
-            let board = Board(confidence: 65, ownerName: w.rng.pick(WorldData.owners), ownerWealth: clamp(rep + w.rng.int(-15...15), 5, 99), ambition: clamp(rep + w.rng.int(-25...25), 10, 99), patience: w.rng.int(30...80), fanMood: 65)
+            let board = Board(confidence: 65, ownerName: (c.owner ?? "").isEmpty ? w.rng.pick(WorldData.owners) : c.owner!, ownerWealth: clamp(rep + w.rng.int(-15...15), 5, 99), ambition: clamp(rep + w.rng.int(-25...25), 10, 99), patience: w.rng.int(30...80), fanMood: 65)
             let mgr = ManagerProfile(name: c.coach?.name ?? WorldGenerator.nameOf(&w.rng), ability: clamp(Int(Double(rep) / 7.0 + w.rng.gauss(2, 2)), 4, 19), reputation: rep, preferredFormation: formation, preferredStyle: ps.rawValue, since: w.date)
             var club = Club(id: i, name: c.name, shortName: meta.code, city: c.city.isEmpty ? c.name : c.city, founded: c.founded > 0 ? c.founded : 1900, stadiumName: c.stadium.isEmpty ? c.name + " Ground" : c.stadium,
                             capacity: capacity, colorA: meta.a, colorB: meta.b, crestStyle: i % 6, division: abr ? 3 : c.league, reputation: rep, fanbase: Int(5000 * exp(0.075 * Double(rep))),
                             avgAttendance: att, ticketPrice: Int(12 + Double(rep) * 0.38), seasonTicketHolders: Int(Double(att) * 0.55), trainingLevel: lvl(), youthLevel: lvl(), medicalLevel: lvl(), scoutingLevel: lvl(), commercialLevel: lvl(),
                             balance: 0, transferBudget: 0, wageBudget: 0, debt: 0, style: style, identity: "\(c.name) – \(c.stadium.isEmpty ? "" : "home of \(c.stadium); ")" + (c.founded > 0 ? "founded \(c.founded)." : ""),
                             tactics: Tactics.preset(formation, ps), manager: mgr, board: board)
+            club.board.ownerReal = !(c.owner ?? "").isEmpty
             club.country = c.country ?? "England"
             club.lastSeasonPosition = abr ? 0 : (c.league == 1 ? i + 1 : i - d1.count + 1)
             w.clubs[i] = club
@@ -117,7 +119,21 @@ enum RealWorld {
             }
             PlayerFactory.assignShirtNumbers(world: &w, clubId: cid)
             let q = 4.0 + Double(w.club(cid).reputation) / 7.0
-            if home(c) { for role in StaffRole.allCases { for _ in 0..<role.standardCount { _ = PlayerFactory.makeStaff(world: &w, role: role, clubId: cid, quality: q) } } }
+            if home(c) {
+                for role in StaffRole.allCases {
+                    let real = (c.staff ?? []).filter { StaffRole(rawValue: $0.role) == role }
+                    for k in 0..<role.standardCount {
+                        var s = PlayerFactory.makeStaff(world: &w, role: role, clubId: cid, quality: q)
+                        if k < real.count {   // real name, age and nationality from Transfermarkt
+                            let parts = real[k].name.split(separator: " ", maxSplits: 1).map(String.init)
+                            s.first = parts.count > 1 ? parts[0] : ""; s.last = parts.count > 1 ? parts[1] : real[k].name
+                            if real[k].age > 0 { s.age = real[k].age; s.experience = max(0, real[k].age - 28) }
+                            if !real[k].nat.isEmpty { s.nationality = real[k].nat }
+                            s.real = true; w.staff[s.id] = s
+                        }
+                    }
+                }
+            }
         }
         for _ in 0..<30 { _ = PlayerFactory.makeStaff(world: &w, role: w.rng.pick(StaffRole.allCases), clubId: -1, quality: w.rng.range(5, 15)) }
         for c in w.clubs.all {
