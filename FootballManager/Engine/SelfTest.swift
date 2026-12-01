@@ -89,3 +89,54 @@ enum SelfTest {
         return failures.isEmpty
     }
 }
+
+extension SelfTest {
+    /// `--simstats`: plays a few hundred matches between random top-flight clubs and prints per-match averages
+    /// so the engine can be calibrated against real-world benchmarks.
+    static func simStats() {
+        var w = WorldGenerator.newWorld(careerName: "Stats", managerName: "Test", startSeason: 2026, clubsPerDivision: 18, difficulty: .normal, seed: 7)
+        WorldGenerator.startCareer(&w, clubId: 0)
+        let ids = w.clubIds(inDivision: 1)
+        var n = 0.0, goals = 0.0, hw = 0.0, dr = 0.0, shots = 0.0, sot = 0.0, corners = 0.0, fouls = 0.0, yel = 0.0, red = 0.0, off = 0.0, pass = 0.0, acc = 0.0, over25 = 0.0, pens = 0.0, subs = 0.0, inj = 0.0, poss = 0.0
+        for k in 0..<400 {
+            let h = ids[k % ids.count], a = ids[(k * 7 + 3) % ids.count]
+            guard h != a else { continue }
+            let f = Fixture(id: 90000 + k, season: w.season, division: 1, round: 1, date: w.date, home: h, away: a)
+            let e = MatchService.makeEngine(&w, fixture: f, commentary: true)
+            while !e.finished { e.autoManage(isHome: true); e.autoManage(isHome: false); e.step() }
+            n += 1; goals += Double(e.hg + e.ag); if e.hg > e.ag { hw += 1 } else if e.hg == e.ag { dr += 1 }
+            if e.hg + e.ag >= 3 { over25 += 1 }
+            let hs = e.home.stats, aS = e.away.stats
+            shots += Double(hs.shots + aS.shots); sot += Double(hs.onTarget + aS.onTarget); corners += Double(hs.corners + aS.corners)
+            fouls += Double(hs.fouls + aS.fouls); yel += Double(hs.yellow + aS.yellow); red += Double(hs.red + aS.red); off += Double(hs.offsides + aS.offsides)
+            pass += Double(hs.passes + aS.passes); acc += hs.passAccuracy + aS.passAccuracy; poss += abs(hs.possession - 50)
+            pens += Double(e.events.filter { $0.type == .penaltyGoal || $0.type == .penaltyMiss }.count)
+            subs += Double(e.events.filter { $0.type == .sub }.count); inj += Double(e.events.filter { $0.type == .injury }.count)
+        }
+        func f(_ x: Double) -> String { String(format: "%.2f", x / n) }
+        print("matches \(Int(n))  goals/game \(f(goals))  home win \(f(hw * 100))%  draw \(f(dr * 100))%  3+ goals \(f(over25 * 100))%")
+        print("shots \(f(shots))  on target \(f(sot))  corners \(f(corners))  fouls \(f(fouls))  yellows \(f(yel))  reds \(f(red))  offsides \(f(off))")
+        print("passes \(f(pass))  pass acc \(f(acc / 2 * 100))%  |possession-50| \(f(poss))  penalties \(f(pens))  subs \(f(subs))  injuries \(f(inj))")
+        print("Benchmarks (top-flight): goals 2.7  home win 44%  draw 25%  shots 25  on target 8.5  corners 10  fouls 22  yellows 3.6  reds 0.12  offsides 3.8  passes ~850  acc 83%  penalties 0.3  subs 8")
+    }
+}
+
+extension SelfTest {
+    /// `--perf`: times the pieces of a simulated day in the real-clubs world.
+    static func perf() {
+        guard var w = RealWorld.newWorld(careerName: "P", managerName: "t", difficulty: .normal, seed: 3) else { print("no data"); return }
+        WorldGenerator.startCareer(&w, clubId: 3)
+        func t(_ name: String, _ f: () -> Void) -> Double { let s = Date(); f(); return Date().timeIntervalSince(s) }
+        var acc: [String: Double] = [:]
+        for _ in 0..<45 {
+            acc["devDaily", default: 0] += t("d") { Development.daily(&w) }
+            acc["userBids", default: 0] += t("b") { TransferEngine.processUserBids(&w) }
+            acc["offers", default: 0] += t("o") { TransferEngine.generateOffersForUser(&w) }
+            acc["aiDaily", default: 0] += t("a") { TransferEngine.aiDaily(&w) }
+            acc["instal", default: 0] += t("i") { TransferEngine.processInstalments(&w) }
+            acc["finishDay", default: 0] += t("f") { _ = GameEngine.finishDay(&w) }
+        }
+        for (k, v) in acc.sorted(by: { $0.value > $1.value }) { print(String(format: "%@ %.2fs", k, v)) }
+        print("transfers in 45 days:", w.transfers.count, "mid-window; domestic:", w.transfers.filter { w.club($0.to).division <= 2 }.count)
+    }
+}

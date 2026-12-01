@@ -64,6 +64,7 @@ struct NewCareerView: View {
     @State private var selected: Int?
     @State private var sortKey = 0
     @State private var realMode = RealWorld.load() != nil
+    @State private var country = "England"
 
     var body: some View {
         HStack(spacing: 0) {
@@ -73,7 +74,8 @@ struct NewCareerView: View {
                 Form {
                     TextField("Career name", text: $careerName)
                     TextField("Manager name", text: $manager)
-                    Toggle("Real clubs & players (Premier League + Championship)", isOn: $realMode).onChange(of: realMode) { _, _ in regenerate() }
+                    Toggle("Real clubs & players (June 2026 squads)", isOn: $realMode).onChange(of: realMode) { _, _ in regenerate() }
+                    if realMode { Picker("League", selection: $country) { ForEach(RealWorld.countries, id: \.self) { Text("\(RealWorld.leagueName($0, 1)) + \(RealWorld.leagueName($0, 2))").tag($0) } }.onChange(of: country) { _, _ in regenerate() } }
                     Picker("Starting season", selection: $season) { ForEach(2024...2032, id: \.self) { Text(Fmt.season($0)).tag($0) } }
                     Stepper("Clubs per division: \(perDiv)", value: $perDiv, in: 8...20, step: 2)
                     Picker("Difficulty", selection: $difficulty) { ForEach(Difficulty.allCases) { Text($0.rawValue).tag($0) } }
@@ -94,9 +96,9 @@ struct NewCareerView: View {
 
     func regenerate() {
         generating = true; selected = nil
-        let (cn, mn, s, p, d, sd, real) = (careerName, manager, season, perDiv, difficulty, seed, realMode)
+        let (cn, mn, s, p, d, sd, real, ctry) = (careerName, manager, season, perDiv, difficulty, seed, realMode, country)
         Task.detached(priority: .userInitiated) {
-            let w = (real ? RealWorld.newWorld(careerName: cn, managerName: mn, difficulty: d, seed: sd) : nil) ?? WorldGenerator.newWorld(careerName: cn, managerName: mn, startSeason: s, clubsPerDivision: p, difficulty: d, seed: sd)
+            let w = (real ? RealWorld.newWorld(careerName: cn, managerName: mn, difficulty: d, seed: sd, country: ctry) : nil) ?? WorldGenerator.newWorld(careerName: cn, managerName: mn, startSeason: s, clubsPerDivision: p, difficulty: d, seed: sd)
             await MainActor.run { preview = w; generating = false }
         }
     }
@@ -105,7 +107,7 @@ struct NewCareerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach([1, 2], id: \.self) { d in
-                    Panel(title: "Division \(d)", icon: "trophy") {
+                    Panel(title: w.leagueName(d), icon: "trophy") {
                         VStack(spacing: 0) {
                             HStack { Text("Club").frame(maxWidth: .infinity, alignment: .leading); Text("Reputation").frame(width: 110); Text("Squad").frame(width: 44); Text("Stadium").frame(width: 60) }
                                 .font(.caption.bold()).foregroundStyle(.secondary).padding(.horizontal, 6)
@@ -279,7 +281,7 @@ struct DismissedView: View {
             Text("The board of \(w.userClubName) have relieved you of your duties. Choose a new club to continue your career.").foregroundStyle(.secondary)
             ForEach(w.dismissalOffers, id: \.self) { id in
                 if let c = w.clubs[id] {
-                    HStack { CrestView(club: c, size: 30); VStack(alignment: .leading) { Text(c.name).font(.headline); Text("Division \(c.division) • reputation \(c.reputation) • squad \(w.teamRating(id))").font(.caption).foregroundStyle(.secondary) }
+                    HStack { CrestView(club: c, size: 30); VStack(alignment: .leading) { Text(c.name).font(.headline); Text("\(w.leagueName(c.division)) • reputation \(c.reputation) • squad \(w.teamRating(id))").font(.caption).foregroundStyle(.secondary) }
                         Spacer(); Button("Accept job") { store.mutate { BoardEngine.acceptJob(&$0, clubId: id) } }.buttonStyle(.borderedProminent) }.card()
                 }
             }

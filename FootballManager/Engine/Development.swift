@@ -153,7 +153,7 @@ enum Development {
                 let pos = w.rng.pick(PlayerFactory.squadTemplate)
                 let age = w.rng.int(15...17)
                 let target = clamp(Int(34 + Double(c.youthLevel) * 1.0 + head * 0.5 + w.rng.gauss(0, 4)), 28, 62)
-                var p = PlayerFactory.make(world: &w, position: pos, target: target, age: age, clubId: c.id, level: .youth, nationality: w.rng.chance(0.75) ? "England" : nil, boost: 6 + Double(c.youthLevel) * 0.45 + head * 0.4)
+                var p = PlayerFactory.make(world: &w, position: pos, target: target, age: age, clubId: c.id, level: .youth, nationality: w.rng.chance(0.75) ? (c.country ?? "England") : nil, boost: 6 + Double(c.youthLevel) * 0.45 + head * 0.4)
                 p.role = .prospect
                 p.contractEnd = w.season + 1 + w.rng.int(2...4)
                 p.wage = max(100, p.wage / 3)

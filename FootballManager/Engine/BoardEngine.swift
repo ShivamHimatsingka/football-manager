@@ -25,8 +25,8 @@ enum BoardEngine {
             else { let t = max(2, r - amb); add(.leaguePosition, t, "Finish in the top \(t)") }
         } else {
             let ps = promotionSlots(n)
-            if r <= ps { add(.promotion, ps, "Win promotion to Division 1") }
-            else { let t = max(ps + 1, r - amb); add(.leaguePosition, t, "Finish in the top \(t) of Division 2") }
+            if r <= ps { add(.promotion, ps, "Win promotion to the \(w.leagueName(1))") }
+            else { let t = max(ps + 1, r - amb); add(.leaguePosition, t, "Finish in the top \(t) of the \(w.leagueName(2))") }
         }
         add(.wageBudget, 0, "Keep the wage bill within the board's budget", imp: false)
         w.clubs[clubId]!.board.objectives = objs
@@ -140,7 +140,7 @@ enum BoardEngine {
         w.clubs[uid]!.board.confidence = clamp(conf, 0, 100)
         let owner = w.club(uid).board.ownerName + " (Board)"
         let txt = objs.map { ($0.status == .achieved ? "✓ " : "✗ ") + $0.text }.joined(separator: "\n")
-        Inbox.send(&w, .board, owner, "End-of-season review", "Season review for \(Fmt.season(w.season)):\n\n\(txt)\n\nYou finished \(pos)\(ordinal(pos)) in Division \(w.club(uid).division). Board confidence: \(Int(w.club(uid).board.confidence))%.")
+        Inbox.send(&w, .board, owner, "End-of-season review", "Season review for \(Fmt.season(w.season)):\n\n\(txt)\n\nYou finished \(pos)\(ordinal(pos)) in the \(w.leagueName(w.club(uid).division)). Board confidence: \(Int(w.club(uid).board.confidence))%.")
         return (met, objs.count)
     }
 
@@ -154,9 +154,9 @@ enum BoardEngine {
         w.phase = .dismissed
         var ms = w.managerStats ?? ManagerStats(); ms.sackings += 1; w.managerStats = ms
         let myRep = w.club(uid).reputation
-        let others = w.clubs.all.filter { $0.id != uid && $0.reputation <= myRep + 4 }.sorted { $0.reputation > $1.reputation }
+        let others = w.clubs.all.filter { $0.id != uid && $0.division <= 2 && $0.reputation <= myRep + 4 }.sorted { $0.reputation > $1.reputation }
         var offers = Array(others.prefix(6).map { $0.id })
-        if offers.count < 3 { offers = Array(w.clubs.all.filter { $0.id != uid }.sorted { $0.reputation < $1.reputation }.prefix(5).map { $0.id }) }
+        if offers.count < 3 { offers = Array(w.clubs.all.filter { $0.id != uid && $0.division <= 2 }.sorted { $0.reputation < $1.reputation }.prefix(5).map { $0.id }) }
         w.dismissalOffers = offers
         News.post(&w, .club, "\(w.managerName) sacked by \(w.club(uid).name)", reason, [uid], importance: 3)
         Inbox.send(&w, .board, w.club(uid).board.ownerName, "You have been dismissed", reason, action: .dismissed, urgent: true)

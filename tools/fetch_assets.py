@@ -5,7 +5,7 @@ Files go to ~/Library/Application Support/FootballManager/{Photos,Logos}. Re-run
 Photos are freely licensed (see each file's Commons page); crests are club trademarks, used here for private, non-commercial use."""
 import json, os, re, sys, time, urllib.parse, urllib.request
 
-UA = "FootballManagerAssets/0.0.5 (personal project)"
+UA = "FootballManagerAssets/0.0.15 (personal project)"
 BASE = os.path.expanduser("~/Library/Application Support/FootballManager")
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FootballManager", "Resources", "real_world.json")
 if not os.path.exists(DATA):
@@ -43,7 +43,7 @@ for c in data["clubs"]:
     if os.path.exists(out): got += 1; continue
     time.sleep(1.2)
     d = None
-    for t in (c["name"] + " F.C.", c["name"] + " A.F.C.", c["name"]):
+    for t in ([c["wiki"]] if c.get("wiki") else []) + [c["name"] + " F.C.", c["name"] + " A.F.C.", c["name"]]:
         d = get(api(action="parse", page=t, prop="wikitext", section=0, redirects=1))
         if d and "parse" in d: break
     wt = (d or {}).get("parse", {}).get("wikitext", {}).get("*", "")

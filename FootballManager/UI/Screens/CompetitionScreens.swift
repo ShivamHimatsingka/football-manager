@@ -39,10 +39,10 @@ struct CompetitionsView: View {
         let w = store.w
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack { ScreenHeader(title: "Competitions", subtitle: "\(Fmt.season(w.season)) • 3 points for a win • top \(BoardEngine.promotionSlots(w.clubsPerDivision)) of Division 2 promoted, bottom \(BoardEngine.relegationSlots(w.clubsPerDivision)) of Division 1 relegated"); Spacer()
-                    Picker("", selection: $div) { Text("Division 1").tag(1); Text("Division 2").tag(2) }.pickerStyle(.segmented).frame(width: 240) }
+                HStack { ScreenHeader(title: "Competitions", subtitle: "\(Fmt.season(w.season)) • 3 points for a win • top \(BoardEngine.promotionSlots(w.clubsPerDivision)) of the \(w.leagueName(2)) promoted, bottom \(BoardEngine.relegationSlots(w.clubsPerDivision)) of the \(w.leagueName(1)) relegated"); Spacer()
+                    Picker("", selection: $div) { Text(w.leagueName(1)).tag(1); Text(w.leagueName(2)).tag(2) }.pickerStyle(.segmented).frame(width: 240) }
                 HStack(alignment: .top, spacing: 12) {
-                    Panel(title: "Division \(div) table") { LeagueTable(division: div) }.frame(maxWidth: .infinity)
+                    Panel(title: "\(w.leagueName(div)) table") { LeagueTable(division: div) }.frame(maxWidth: .infinity)
                     VStack(spacing: 12) {
                         Panel(title: "Latest round") {
                             let played = w.fixtures.filter { $0.division == div && $0.played }
@@ -178,13 +178,13 @@ struct HistoryView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("Season \(Fmt.season(h.season))").font(.title2.bold())
                                 HStack(spacing: 12) {
-                                    StatTile(title: "Division 1 champions", value: w.clubName(h.champion1), sub: "Runners-up \(w.clubName(h.runnerUp1))").card()
-                                    StatTile(title: "Division 2 champions", value: w.clubName(h.champion2), sub: "Runners-up \(w.clubName(h.runnerUp2))").card()
+                                    StatTile(title: "\(w.leagueName(1)) champions", value: w.clubName(h.champion1), sub: "Runners-up \(w.clubName(h.runnerUp1))").card()
+                                    StatTile(title: "\(w.leagueName(2)) champions", value: w.clubName(h.champion2), sub: "Runners-up \(w.clubName(h.runnerUp2))").card()
                                     StatTile(title: "Your finish", value: "\(h.userFinish)\(BoardEngine.ordinal(h.userFinish)) in D\(h.userDivision)", sub: "Objectives \(h.userObjectivesMet)/\(h.userObjectivesTotal)").card()
                                 }
                                 Panel(title: "Promotion & relegation") { VStack(alignment: .leading) { Text("Promoted: " + h.promoted.map { w.clubName($0) }.joined(separator: ", ")); Text("Relegated: " + h.relegated.map { w.clubName($0) }.joined(separator: ", ")) } }
                                 Panel(title: "Awards") { VStack(alignment: .leading, spacing: 3) { ForEach(h.awards) { a in HStack { Text(a.title).bold().frame(width: 210, alignment: .leading); Text("\(a.playerName) (\(a.clubName))"); Spacer(); Text(a.detail).foregroundStyle(.secondary) } }; if h.awards.isEmpty { Text("None recorded") } } }
-                                HStack(alignment: .top, spacing: 12) { tableSnap("Division 1", h.table1); tableSnap("Division 2", h.table2) }
+                                HStack(alignment: .top, spacing: 12) { tableSnap(w.leagueName(1), h.table1); tableSnap(w.leagueName(2), h.table2) }
                             }.padding(14)
                         }
                     }

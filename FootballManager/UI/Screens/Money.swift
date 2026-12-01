@@ -213,7 +213,7 @@ struct ClubView: View {
                     }
                     Panel(title: "Board & ownership", icon: "person.3") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Owner: \(c.board.ownerName)").font(.callout.weight(.semibold))
+                            Text("Owner: \(c.board.ownerName)\(w.realMode ? " (generated)" : "")").font(.callout.weight(.semibold))
                             HStack { StatTile(title: "Owner wealth", value: "\(c.board.ownerWealth)/100"); StatTile(title: "Ambition", value: "\(c.board.ambition)/100"); StatTile(title: "Warnings", value: "\(c.board.warnings)") }
                             HStack { Text("Confidence").frame(width: 90, alignment: .leading); MeterBar(value: c.board.confidence / 100, color: c.board.confidence > 50 ? Theme.good : Theme.bad); Text("\(Int(c.board.confidence))%").monospacedDigit() }
                             HStack { Text("Fan mood").frame(width: 90, alignment: .leading); MeterBar(value: c.board.fanMood / 100, color: Theme.gold); Text("\(Int(c.board.fanMood))%").monospacedDigit() }

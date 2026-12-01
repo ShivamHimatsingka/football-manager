@@ -10,11 +10,14 @@ enum SeasonEngine {
         let start = midSeason ? FixtureGenerator.firstSaturday(onOrAfter: w.date.adding(days: 3)) : FixtureGenerator.firstSaturday(onOrAfter: seasonStart)
         for d in [1, 2] {
             let rounds = FixtureGenerator.doubleRoundRobin(w.clubIds(inDivision: d), rng: &w.rng)
+            // 38 match weeks fit between August and May; longer leagues (e.g. 46 rounds) add midweek rounds
+            let total = rounds.count, weeks = min(total, 38)
+            var lastWeek = -1
             for (r, pairs) in rounds.enumerated() {
-                // short winter break after the first half
-                let extra = r >= rounds.count / 2 ? 14 : 0
-                // mid-season starts squeeze two rounds per week (Saturday + Wednesday) to finish before summer
-                let date = midSeason ? start.adding(days: (r / 2) * 7 + (r % 2) * 4) : start.adding(days: r * 7 + extra)
+                let wk = midSeason ? r / 2 : Int(Double(r) * Double(weeks) / Double(total))
+                let extra = (!midSeason && wk >= weeks / 2) ? 14 : 0
+                let date = midSeason ? start.adding(days: (r / 2) * 7 + (r % 2) * 4) : start.adding(days: wk * 7 + extra + (wk == lastWeek ? 4 : 0))
+                lastWeek = wk
                 for (h, a) in pairs {
                     w.fixtures.append(Fixture(id: w.nextFixtureId, season: w.season, division: d, round: r + 1, date: date, home: h, away: a))
                     w.nextFixtureId += 1
@@ -23,7 +26,7 @@ enum SeasonEngine {
         }
         // pre-season friendlies
         for week in 0..<(midSeason ? 0 : 2) {
-            var ids = w.clubs.all.map { $0.id }
+            var ids = w.clubs.all.filter { $0.division <= 2 }.map { $0.id }
             for i in stride(from: ids.count - 1, to: 0, by: -1) { ids.swapAt(i, w.rng.int(0...i)) }
             let date = GameDate(w.season, 7, 15 + week * 7)
             let d = date.weekday == 6 ? date : date.adding(days: (6 - date.weekday + 7) % 7)
@@ -54,8 +57,8 @@ enum SeasonEngine {
         }
         let t1 = w.table(1)
         if let champ = t1.first {
-            News.post(&w, .league, "\(w.clubName(champ.clubId)) crowned champions!", "\(w.clubName(champ.clubId)) win the Division 1 title with \(champ.points) points.", [champ.clubId], importance: 3)
-            if champ.clubId == w.userClubId { Inbox.send(&w, .competition, "League", "Champions!", "Congratulations! You have won the Division 1 title with \(champ.points) points.") }
+            News.post(&w, .league, "\(w.clubName(champ.clubId)) crowned champions!", "\(w.clubName(champ.clubId)) win the \(w.leagueName(1)) title with \(champ.points) points.", [champ.clubId], importance: 3)
+            if champ.clubId == w.userClubId { Inbox.send(&w, .competition, "League", "Champions!", "Congratulations! You have won the \(w.leagueName(1)) title with \(champ.points) points.") }
         }
     }
 
@@ -123,8 +126,8 @@ enum SeasonEngine {
             w.records.consider(key: "ga", title: "Fewest goals conceded", value: r.ga, text: nm, season: w.season, higherIsBetter: false)
         }
         // club bookkeeping
-        if let c1 = t1.first { w.clubs[c1.clubId]!.titles += 1; w.clubs[c1.clubId]!.honours.append(Honour(season: w.season, tier: 1, title: "Division 1 Champions")) }
-        if let c2 = t2.first { w.clubs[c2.clubId]!.honours.append(Honour(season: w.season, tier: 2, title: "Division 2 Champions")) }
+        if let c1 = t1.first { w.clubs[c1.clubId]!.titles += 1; w.clubs[c1.clubId]!.honours.append(Honour(season: w.season, tier: 1, title: "\(w.leagueName(1)) Champions")) }
+        if let c2 = t2.first { w.clubs[c2.clubId]!.honours.append(Honour(season: w.season, tier: 2, title: "\(w.leagueName(2)) Champions")) }
         for (cid, p) in positions {
             w.clubs[cid]!.lastSeasonPosition = p
             w.clubs[cid]!.bestFinish = min(w.club(cid).bestFinish, p + (w.club(cid).division == 2 ? 100 : 0))
@@ -133,10 +136,10 @@ enum SeasonEngine {
         // promotion/relegation
         for id in relegated { w.clubs[id]!.division = 2 }
         for id in promoted { w.clubs[id]!.division = 1 }
-        for id in promoted { News.post(&w, .league, "\(w.clubName(id)) promoted to Division 1", "\(w.clubName(id)) earn a place in the top flight.", [id], importance: 2) }
-        for id in relegated { News.post(&w, .league, "\(w.clubName(id)) relegated", "\(w.clubName(id)) drop down to Division 2.", [id], importance: 2) }
-        if promoted.contains(uid) { Inbox.send(&w, .competition, "League", "Promotion!", "Your club has been promoted to Division 1. Broadcasting and prize income will rise.") }
-        if relegated.contains(uid) { Inbox.send(&w, .competition, "League", "Relegation", "Your club has been relegated to Division 2. Expect lower revenue next season.", urgent: true) }
+        for id in promoted { News.post(&w, .league, "\(w.clubName(id)) promoted to \(w.leagueName(1))", "\(w.clubName(id)) earn a place in the top flight.", [id], importance: 2) }
+        for id in relegated { News.post(&w, .league, "\(w.clubName(id)) relegated", "\(w.clubName(id)) drop down to the \(w.leagueName(2)).", [id], importance: 2) }
+        if promoted.contains(uid) { Inbox.send(&w, .competition, "League", "Promotion!", "Your club has been promoted to the \(w.leagueName(1)). Broadcasting and prize income will rise.") }
+        if relegated.contains(uid) { Inbox.send(&w, .competition, "League", "Relegation", "Your club has been relegated to the \(w.leagueName(2)). Expect lower revenue next season.", urgent: true) }
         // reputation drift
         for c in w.clubs.all {
             var cc = c
@@ -188,10 +191,10 @@ enum SeasonEngine {
         // success attracts job offers from bigger clubs
         if met == tot && tot > 0 && w.phase == .active {
             let myRep = w.club(uid).reputation
-            let cands = w.clubs.all.filter { $0.id != uid && $0.reputation > myRep + 3 && $0.reputation <= myRep + 30 }
+            let cands = w.clubs.all.filter { $0.id != uid && $0.division <= 2 && $0.reputation > myRep + 3 && $0.reputation <= myRep + 30 }
             if !cands.isEmpty && w.rng.chance(0.6) {
                 let c = w.rng.pick(cands)
-                Inbox.send(&w, .board, c.board.ownerName + " (" + c.name + ")", "Job offer from \(c.name)", "Following your success at \(w.club(uid).name), \(c.name) (Division \(c.division), reputation \(c.reputation)) would like to appoint you as manager. You can accept now or stay where you are.", action: .jobOffer(c.id))
+                Inbox.send(&w, .board, c.board.ownerName + " (" + c.name + ")", "Job offer from \(c.name)", "Following your success at \(w.club(uid).name), \(c.name) (\(w.leagueName(c.division)), reputation \(c.reputation)) would like to appoint you as manager. You can accept now or stay where you are.", action: .jobOffer(c.id))
                 News.post(&w, .club, "\(c.name) approach \(w.managerName)", "\(c.name) are said to be interested in appointing \(w.managerName).", [c.id, uid])
             }
         }
@@ -235,7 +238,7 @@ enum GameEngine {
         if d.month == 9 && d.dayOfMonth == 1 || d.month == 2 && d.dayOfMonth == 1 { windowClosedNews(&w) }
         if d.month == 8 && d.dayOfMonth == 31 || d.month == 1 && d.dayOfMonth == 31 { News.post(&w, .transfer, "Transfer window slams shut", "Deadline day is here as clubs complete their final business.", [], importance: 2) }
         if d.dayOfMonth == 1 { monthly(&w) }
-        if d.month == 6 && d.dayOfMonth == 30 {
+        if d.month == 6 && d.dayOfMonth == 30 && w.fixtures.contains(where: { !$0.isFriendly && $0.played }) {
             SeasonEngine.rollover(&w)
             autosaveCounter(&w)
             return w.phase == .dismissed ? .dismissed : .none
@@ -276,7 +279,7 @@ enum GameEngine {
         // league news on matchday: leader changes
         if let f = fixtures.first(where: { !$0.isFriendly }) {
             let t = w.table(1)
-            if f.round % 5 == 0, let top = t.first, top.played > 0 { News.post(&w, .league, "\(w.clubName(top.clubId)) lead the way after round \(f.round)", "\(w.clubName(top.clubId)) top Division 1 with \(top.points) points.", [top.clubId]) }
+            if f.round % 5 == 0, let top = t.first, top.played > 0 { News.post(&w, .league, "\(w.clubName(top.clubId)) lead the way after round \(f.round)", "\(w.clubName(top.clubId)) top the \(w.leagueName(1)) with \(top.points) points.", [top.clubId]) }
         }
     }
 

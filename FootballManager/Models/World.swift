@@ -231,10 +231,15 @@ struct World: Codable {
     var pendingAwards: [AwardEntry] = []
     var usedNames: Set<String> = []
     var realMode = false
+    var homeCountry: String? = nil
     var managerStats: ManagerStats? = nil
     var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
+    func leagueName(_ d: Int) -> String {
+        if realMode, let c = homeCountry { return RealWorld.leagueName(c, d) }
+        return "Division \(d)"
+    }
     func size(of division: Int) -> Int { clubs.dict.values.filter { $0.division == division }.count }
     func club(_ id: Int) -> Club { clubs[id]! }
     func clubName(_ id: Int) -> String { clubs[id]?.name ?? "Free Agent" }
@@ -261,13 +266,13 @@ struct World: Codable {
         staffOf(clubId, role: role).first?.ability ?? 5
     }
     func seasonLabel() -> String { Fmt.season(season) }
-    var summerWindowOpen: Bool { let m = date.month; return m == 7 || m == 8 }
+    var summerWindowOpen: Bool { let m = date.month; return m >= 6 && m <= 8 }
     var winterWindowOpen: Bool { date.month == 1 }
     var transferWindowOpen: Bool { summerWindowOpen || winterWindowOpen }
     var nextWindowText: String {
         if transferWindowOpen { return "Transfer window open" }
         let y = date.year
-        let next = date.month >= 2 && date.month < 7 ? GameDate(y, 7, 1) : (date.month >= 9 ? GameDate(y + 1, 1, 1) : GameDate(y, 7, 1))
+        let next = date.month >= 2 && date.month < 6 ? GameDate(y, 6, 1) : (date.month >= 9 ? GameDate(y + 1, 1, 1) : GameDate(y, 6, 1))
         return "Window opens " + Fmt.date(next)
     }
     func userFixtures() -> [Fixture] { fixtures.filter { $0.involves(userClubId) }.sorted { $0.date < $1.date } }

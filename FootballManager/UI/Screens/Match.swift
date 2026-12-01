@@ -8,7 +8,8 @@ final class LiveMatch: ObservableObject {
     let userIsHome: Bool
     unowned let store: GameStore
     @Published var phase: Phase = .preview
-    @Published var tick = 0
+    @Published var tick = 0 { didSet { tickStamp = Date.timeIntervalSinceReferenceDate } }
+    var tickStamp = Date.timeIntervalSinceReferenceDate
     @Published var paused = false
     @Published var autoSubs = false
     @Published var fast = false
@@ -117,7 +118,7 @@ struct MatchFlowView: View {
             }.frame(width: 160)
             Text(e.away.name).font(.title3.bold()).frame(width: 190, alignment: .trailing); CrestView(club: ac, size: 48)
             Spacer()
-            VStack(alignment: .trailing) { Text(fixture.isFriendly ? "Friendly" : "Division \(fixture.division) • Round \(fixture.round)").font(.caption).foregroundStyle(.secondary); Text("\(hc.stadiumName) • \(Fmt.grouped(e.attendance))").font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .trailing) { Text(fixture.isFriendly ? "Friendly" : "\(match.store.w.leagueName(fixture.division)) • Round \(fixture.round)").font(.caption).foregroundStyle(.secondary); Text("\(hc.stadiumName) • \(Fmt.grouped(e.attendance))").font(.caption).foregroundStyle(.secondary) }
         }.padding(.horizontal, 20).padding(.vertical, 10).background(Theme.panel)
     }
     var fixture: Fixture { match.fixture }
@@ -133,7 +134,7 @@ struct MatchFlowView: View {
                 let opp = fixture.home == uid ? fixture.away : fixture.home
                 Panel(title: "Match preview") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Squad strength: \(w.teamRating(uid)) vs \(w.teamRating(opp)) • opposition form: \(w.club(opp).form.suffix(5).joined(separator: " ")) • they usually play \(w.club(opp).manager.preferredFormation.rawValue).")
+                        Text("Squad strength: \(w.teamRating(uid)) vs \(w.teamRating(opp)) • opposition form: \(w.club(opp).form.suffix(5).joined(separator: " ")) • managed by \(w.club(opp).manager.name); they usually play \(w.club(opp).manager.preferredFormation.rawValue).")
                         if let t = w.club(uid).lineup.compactMap({ w.players[$0] }).first(where: { !$0.isAvailable(w.date) }) { Text("⚠︎ \(t.name) is not available – lineup was adjusted automatically.").foregroundStyle(Theme.warn) }
                         Text("Assistant: \(e.home.chemistry > 70 || e.away.chemistry > 70 ? "Our team spirit is good." : "We're still gelling as a unit.")").foregroundStyle(.secondary)
                     }

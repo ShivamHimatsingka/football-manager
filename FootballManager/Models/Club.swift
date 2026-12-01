@@ -238,7 +238,8 @@ struct Club: Codable, Identifiable {
     var colorA: Int
     var colorB: Int
     var crestStyle: Int
-    var division: Int
+    var country: String? = nil
+    var division: Int            // 1, 2 = the user's league pyramid; 3 = clubs abroad (traded with, not simulated)
     var reputation: Int
     var fanbase: Int
     var avgAttendance: Int
@@ -291,4 +292,10 @@ enum TrainingFocus: String, Codable, CaseIterable, Identifiable {
         case .goalkeeping: return Attr.keeping
         }
     }
+}
+
+extension Club {
+    /// Top-flight style income (division 1, or a big club abroad).
+    var topTier: Bool { division == 1 || (division == 3 && reputation >= 50) }
+    var isAbroad: Bool { division == 3 }
 }

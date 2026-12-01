@@ -4,6 +4,8 @@ import AppKit
 @main
 struct Entry {
     static func main() {
+        if CommandLine.arguments.contains("--perf") { SelfTest.perf(); exit(0) }
+        if CommandLine.arguments.contains("--simstats") { SelfTest.simStats(); exit(0) }
         if CommandLine.arguments.contains("--selftest") {
             let n = CommandLine.arguments.last.flatMap { Int($0) } ?? 3
             exit(SelfTest.run(seasons: n) ? 0 : 1)

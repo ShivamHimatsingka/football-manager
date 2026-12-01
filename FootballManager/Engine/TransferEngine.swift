@@ -259,11 +259,17 @@ enum TransferEngine {
         if w.rng.chance(0.25) { signFreeAgentsAI(&w) }
         guard windowOpen else { expireOffers(&w); return }
         let deadlineBoost = (w.date.month == 8 && w.date.dayOfMonth >= 25) || (w.date.month == 1 && w.date.dayOfMonth >= 25) ? 2.0 : 1.0
+        let pool = w.players.dict.values.filter { $0.clubId >= 0 && !$0.retired && $0.level != .youth && $0.parentClubId == nil && $0.overall >= 45 }
+        var lines: [Int: [Line: Int]] = [:]
+        for p in pool { lines[p.clubId, default: [:]][p.position.line, default: 0] += 1 }
         for c in w.clubs.all where c.id != w.userClubId {
-            let rate = (c.style == .dealer ? 0.10 : (c.style == .bigSpender ? 0.08 : 0.05)) * deadlineBoost * w.difficulty.aiSharpness
+            let base = c.style == .dealer ? 0.10 : (c.style == .bigSpender ? 0.08 : 0.05)
+            if c.isAbroad && w.date.dayOfMonth % 2 == 1 { continue }
+            let rate = base * deadlineBoost * w.difficulty.aiSharpness * (c.isAbroad ? 0.8 : 1.0)
             guard w.rng.chance(rate) else { continue }
-            aiBuy(&w, c.id)
+            aiBuy(&w, c.id, pool: pool, lines: lines)
         }
+        if w.date.weekday == 3 { aiLoans(&w) }
         // loans for user's loan-listed players
         if w.rng.chance(0.05) {
             let listed = w.squad(of: w.userClubId).filter { $0.loanListed && $0.parentClubId == nil }
@@ -284,60 +290,115 @@ enum TransferEngine {
         if w.transferOffers.count > 150 { w.transferOffers.removeAll { [.completed, .expired, .rejected, .withdrawn].contains($0.status) && $0.created.adding(days: 120) < w.date } }
     }
 
-    static func aiBuy(_ w: inout World, _ cid: Int) {
+    /// Squad-balance targets every AI club tries to keep: minimum players per line.
+    static let lineMinimum: [Line: Int] = [.gk: 2, .def: 6, .mid: 6, .att: 3]
+
+    static func aiBuy(_ w: inout World, _ cid: Int, pool: [Player], lines: [Int: [Line: Int]]) {
         let c = w.club(cid)
         let squad = w.squad(of: cid)
-        // find weakest starting slot
-        var worstSlot = -1, worstGap = 999.0
-        for (i, s) in c.tactics.slots.enumerated() where i < c.lineup.count {
-            guard let p = w.players[c.lineup[i]] else { continue }
-            let r = p.rating(at: s.pos)
-            if r < worstGap { worstGap = r; worstSlot = i }
+        guard squad.count < 38 else { return }
+        // 1) what does the club need? a missing body in a line first, otherwise its weakest starting slot
+        var need: Position?
+        var worstGap = 999.0
+        let counts = Dictionary(grouping: squad.filter { $0.level != .youth }, by: { $0.position.line }).mapValues { $0.count }
+        for (line, minimum) in lineMinimum where (counts[line] ?? 0) < minimum {
+            switch line { case .gk: need = .GK; case .def: need = .CB; case .mid: need = .CM; case .att: need = .ST }
+            worstGap = 0
+            break
         }
-        let pos = worstSlot >= 0 ? c.tactics.slots[worstSlot].pos : .CM
-        let squadBig = squad.count >= 34
+        if need == nil {
+            var worstSlot = -1
+            worstGap = 999
+            for (i, s) in c.tactics.slots.enumerated() where i < c.lineup.count {
+                guard let p = w.players[c.lineup[i]] else { continue }
+                let r = p.rating(at: s.pos)
+                if r < worstGap { worstGap = r; worstSlot = i }
+            }
+            need = worstSlot >= 0 ? c.tactics.slots[worstSlot].pos : .CM
+        }
+        guard let pos = need else { return }
+        let squadBig = squad.count >= 32
         let budget = c.transferBudget
         guard budget > 100_000 || squad.count < 22 else { return }
         let wageRoom = c.wageBudget - w.wageBill(cid)
         let youthBias = c.style == .youthDeveloper
+        let top11 = squad.filter { $0.level != .youth }.prefix(11).map { $0.overall }
+        let avgTop = top11.isEmpty ? 55 : top11.reduce(0, +) / top11.count
         var best: Player?, bestScore = 0.0
-        for p in w.players.dict.values where p.clubId != cid && p.clubId != w.userClubId && !p.retired && p.level != .youth && p.parentClubId == nil && p.clubId >= 0 {
+        for p in pool where p.clubId != cid && p.clubId != w.userClubId {
+            guard p.position.line == pos.line || p.altPositions.contains(pos) else { continue }
+            guard p.overall >= Int(worstGap) + 2 || worstGap == 0 else { continue }
             let fit = p.rating(at: pos)
             guard fit > worstGap + 2.5 else { continue }
+            // a club does not sign a player far above its station unless it is a big spender
+            if p.overall > avgTop + (c.style == .bigSpender ? 12 : 7) && p.overall > 74 { continue }
             let age = p.age(on: w.date)
             if youthBias && age > 25 { continue }
+            if age >= 34 && c.reputation > 60 && worstGap > 60 { continue }
             let price = askingPrice(w, p, buyer: cid)
             guard price <= budget, p.wage <= max(wageRoom, p.wage / 2 * (squadBig ? 0 : 1)) || wageRoom > p.wage else { continue }
-            if let s = w.clubs[p.clubId], s.reputation > c.reputation + 25 && !p.transferListed { continue }
+            guard let seller = w.clubs[p.clubId] else { continue }
+            if seller.reputation > c.reputation + 25 && !p.transferListed { continue }
+            // sellers keep a workable squad
+            let sellerLine = lines[p.clubId]?[p.position.line] ?? 0
+            if sellerLine <= (lineMinimum[p.position.line] ?? 3) { continue }
             if p.role == .keyPlayer && !p.transferListed && w.rng.chance(0.7) { continue }
             var sc = fit - worstGap - Double(price) / Double(max(budget, 1)) * 3
             if youthBias { sc += Double(p.potential - p.overall) * 0.2 }
+            if age <= 23 { sc += Double(p.potential - p.overall) * 0.08 }
+            if p.transferListed { sc += 1.5 }
+            sc += w.rng.range(0, 1.5)
             if sc > bestScore { bestScore = sc; best = p }
         }
-        guard let p = best else { return }
-        let price = askingPrice(w, p, buyer: cid)
+        guard let p = best, w.players[p.id]?.clubId == p.clubId else { return }
+        // negotiated fee: some haggling around the asking price, big clubs pay a premium
+        let price = Int(Double(askingPrice(w, p, buyer: cid)) * w.rng.range(0.92, 1.12))
+        guard price <= budget else { return }
         var o = TransferOffer(id: w.newOfferId(), playerId: p.id, buyer: cid, seller: p.clubId, kind: .transfer, fee: price, status: .accepted, created: w.date, respondBy: w.date)
         o.agreedYears = w.rng.int(2...4); o.agreedWage = Economy.demandedWage(p, club: c, date: w.date)
         w.transferOffers.append(o)
         let idx = w.transferOffers.count - 1
-        // seller gets a replacement through its own market actions later
         executeTransfer(&w, offerIndex: idx)
-        // AI squads re-pick
         AIManager.autoPickLineup(&w, clubId: cid)
         AIManager.autoPickLineup(&w, clubId: o.seller)
     }
 
-    static func signFreeAgentsAI(_ w: inout World) {
-        let free = w.players.dict.values.filter { $0.clubId == -1 && !$0.retired }.sorted { $0.overall > $1.overall }
-        guard !free.isEmpty else { return }
-        for c in w.clubs.all where c.id != w.userClubId {
+    /// AI clubs lend fringe youngsters to smaller clubs (weekly, while a window is open).
+    static func aiLoans(_ w: inout World) {
+        guard w.transferWindowOpen else { return }
+        for c in w.clubs.all where c.id != w.userClubId && w.rng.chance(0.05) {
             let squad = w.squad(of: c.id)
+            guard squad.count > 26 else { continue }
+            let avgTop = squad.prefix(14).map { $0.overall }.reduce(0, +) / max(1, min(14, squad.count))
+            guard let p = squad.dropFirst(16).first(where: { $0.age(on: w.date) <= 22 && $0.overall < avgTop - 6 && $0.parentClubId == nil && $0.potential > $0.overall + 3 }) else { continue }
+            let borrowers = w.clubs.all.filter { $0.id != c.id && $0.id != w.userClubId && $0.division == c.division && $0.reputation < c.reputation && w.squad(of: $0.id).count < 30 }
+            guard let b = borrowers.randomElement() else { continue }
+            var o = TransferOffer(id: w.newOfferId(), playerId: p.id, buyer: b.id, seller: c.id, kind: .loan, fee: p.wage * 8, status: .accepted, created: w.date, respondBy: w.date, fromAI: true)
+            o.loanEnd = seasonEnd(w)
+            w.transferOffers.append(o)
+            executeTransfer(&w, offerIndex: w.transferOffers.count - 1)
+        }
+    }
+
+    static func signFreeAgentsAI(_ w: inout World) {
+        var free: [Player] = []
+        var byClub: [Int: [Player]] = [:]
+        for p in w.players.dict.values where !p.retired {
+            if p.clubId == -1 { free.append(p) } else if p.clubId >= 0 { byClub[p.clubId, default: []].append(p) }
+        }
+        guard !free.isEmpty else { return }
+        free.sort { $0.overall > $1.overall }
+        var taken = Set<Int>()
+        for c in w.clubs.all where c.id != w.userClubId {
+            let squad = byClub[c.id] ?? []
             let need = squad.count < 24
             guard need || w.rng.chance(0.03) else { continue }
-            let weakest = squad.filter { $0.level == .first }.suffix(8).map { $0.overall }.min() ?? 40
+            let weakest = squad.filter { $0.level == .first }.map { $0.overall }.sorted().prefix(8).max() ?? 40
             let counts = Dictionary(grouping: squad, by: { $0.position.line }).mapValues { $0.count }
             let wantLine: Line? = (counts[.gk] ?? 0) < 2 ? .gk : ((counts[.def] ?? 0) < 7 ? .def : ((counts[.mid] ?? 0) < 7 ? .mid : ((counts[.att] ?? 0) < 4 ? .att : nil)))
-            if let p = free.first(where: { ($0.overall > weakest || need) && (wantLine == nil || $0.position.line == wantLine!) && $0.wage < max(500, c.wageBudget - w.wageBill(c.id)) && w.players[$0.id]!.clubId == -1 }) {
+            let room = max(500, c.wageBudget - w.wageBill(c.id))
+            if let p = free.first(where: { !taken.contains($0.id) && ($0.overall > weakest || need) && (wantLine == nil || $0.position.line == wantLine!) && $0.wage < room }) {
+                taken.insert(p.id)
                 _ = signFreeAgent(&w, clubId: c.id, playerId: p.id, wage: Economy.demandedWage(p, club: c, date: w.date), years: w.rng.int(1...3), signing: 0)
                 w.players[p.id]!.contractEnd = w.season + w.rng.int(1...3)
             }
@@ -476,7 +537,22 @@ enum ScoutingEngine {
         return w.scouting.knowledge[playerId] ?? clamp(0.1 + Double(w.club(w.userClubId).scoutingLevel) * 0.015, 0.1, 0.4)
     }
 
+    /// Press speculation: a top player linked with a club that could plausibly afford him.
+    static func rumours(_ w: inout World) {
+        guard w.transferWindowOpen || (w.date.month == 5 || w.date.month == 12), w.rng.chance(0.75) else { return }
+        let stars = w.players.dict.values.filter { $0.clubId >= 0 && !$0.retired && $0.overall >= 76 && $0.parentClubId == nil }
+        guard !stars.isEmpty else { return }
+        let p = stars[w.rng.int(0...(stars.count - 1))]
+        guard let seller = w.clubs[p.clubId] else { return }
+        let buyers = w.clubs.all.filter { $0.id != p.clubId && $0.id != w.userClubId && $0.transferBudget > p.value / 3 && $0.reputation >= seller.reputation - 8 }
+        guard !buyers.isEmpty else { return }
+        let b = buyers[w.rng.int(0...(buyers.count - 1))]
+        let tone = p.contractEnd <= w.season + 1 ? "with his contract running down" : (p.transferListed ? "who is available for the right price" : "despite no formal approach yet")
+        News.post(&w, .transfer, "Rumour: \(b.name) eye \(p.name)", "\(b.name) are reported to admire \(seller.name)'s \(p.position.rawValue) \(p.name) (\(p.age(on: w.date)), \(p.overall)), \(tone). Valued around \(Fmt.money(p.value)).", [b.id, seller.id], importance: 1)
+    }
+
     static func weekly(_ w: inout World) {
+        rumours(&w)
         let uid = w.userClubId
         var found = 0
         for a in w.scouting.assignments {

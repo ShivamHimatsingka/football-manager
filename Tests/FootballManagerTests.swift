@@ -164,7 +164,10 @@ final class RealPlayerTests: XCTestCase {
 final class RealWorldTests: XCTestCase {
     func testRealWorldFullSeason() {
         guard var w = RealWorld.newWorld(careerName: "r", managerName: "t", difficulty: .normal, seed: 4) else { return XCTFail("real_world.json missing") }
-        XCTAssertEqual(w.size(of: 1), 20); XCTAssertEqual(w.size(of: 2), 24)
+        let n1 = w.size(of: 1), n2 = w.size(of: 2)
+        XCTAssertEqual(n1, 20); XCTAssertGreaterThanOrEqual(n2, 20)
+        XCTAssertGreaterThan(w.size(of: 3), 100, "clubs abroad are present as a transfer market")
+        XCTAssertEqual(w.date, GameDate(2026, 6, 1), "career starts in June")
         XCTAssertTrue(w.clubs.all.contains { $0.name == "Arsenal" })
         XCTAssertTrue(w.clubs.all.allSatisfy { c in w.squad(of: c.id).filter { $0.position == .GK }.count >= 2 })
         let real = w.players.dict.values.filter { $0.isReal }.count
@@ -173,21 +176,23 @@ final class RealWorldTests: XCTestCase {
         var n = 0
         while w.season == 2026 && n < 500 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
         XCTAssertEqual(w.season, 2027)
-        XCTAssertEqual(w.size(of: 1), 20); XCTAssertEqual(w.size(of: 2), 24)
-        XCTAssertEqual(w.history[0].table2.count, 24)
-        XCTAssertTrue(w.history[0].table1.allSatisfy { $0.played == 38 })
+        XCTAssertEqual(w.size(of: 1), n1); XCTAssertEqual(w.size(of: 2), n2)
+        XCTAssertEqual(w.history[0].table2.count, n2)
+        XCTAssertTrue(w.history[0].table1.allSatisfy { $0.played == (n1 - 1) * 2 })
+        XCTAssertTrue(w.history[0].table2.allSatisfy { $0.played == (n2 - 1) * 2 })
     }
 }
 
 @MainActor
 final class RealWorldLongTests: XCTestCase {
-    func testThreeSeasonsMidSeasonStart() throws {
+    func testThreeSeasonsFromJune() throws {
         var w = RealWorld.newWorld(careerName: "r", managerName: "t", difficulty: .normal, seed: 8)!
-        XCTAssertEqual(w.date, GameDate(2026, 11, 30))
+        let n1 = w.size(of: 1), n2 = w.size(of: 2)
+        XCTAssertEqual(w.date, GameDate(2026, 6, 1))
         XCTAssertTrue(w.fixtures.filter { !$0.isFriendly }.allSatisfy { $0.date > w.date }, "no fixtures scheduled in the past")
         WorldGenerator.startCareer(&w, clubId: 22)
         var seasons = 0, n = 0
-        while seasons < 3 && n < 1500 {
+        while seasons < 3 && n < 1700 {
             n += 1
             let s = w.season
             if let f = w.todaysUserFixture() {
@@ -196,7 +201,7 @@ final class RealWorldLongTests: XCTestCase {
             }
             _ = GameEngine.finishDay(&w)
             if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) }
-            if w.season != s { seasons += 1; XCTAssertEqual(w.size(of: 1), 20); XCTAssertEqual(w.size(of: 2), 24)
+            if w.season != s { seasons += 1; XCTAssertEqual(w.size(of: 1), n1); XCTAssertEqual(w.size(of: 2), n2)
                 XCTAssertTrue(w.fixtures.filter { !$0.isFriendly }.count > 0) }
         }
         XCTAssertEqual(seasons, 3)
@@ -314,5 +319,43 @@ final class FormationTests: XCTestCase {
         let w = world()
         XCTAssertNotNil(AssistantAdvice.suggest(w))
         XCTAssertFalse(KeyDates.upcoming(w).isEmpty)
+    }
+}
+
+
+@MainActor
+final class MatchRealismTests: XCTestCase {
+    func testPlayStagingFollowsCommentary() {
+        var w = WorldGenerator.newWorld(careerName: "t", managerName: "t", startSeason: 2026, clubsPerDivision: 8, difficulty: .normal, seed: 5)
+        WorldGenerator.startCareer(&w, clubId: 0)
+        let ids = w.clubIds(inDivision: 1)
+        var staged = 0
+        for k in 0..<30 {
+            let f = Fixture(id: 80000 + k, season: 2026, division: 1, round: 1, date: w.date, home: ids[k % 8], away: ids[(k + 3) % 8])
+            let e = MatchService.makeEngine(&w, fixture: f, commentary: true)
+            while !e.finished {
+                e.autoManage(isHome: true); e.autoManage(isHome: false); e.step()
+                if let pl = e.play, pl.type == .goal {
+                    let lay = PitchLayout.compute(e, time: 0, progress: 1)
+                    // at the end of a goal move the ball is in the net of the scoring side
+                    XCTAssertTrue(pl.home ? lay.ball.x > 0.97 : lay.ball.x < 0.03)
+                    staged += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(staged, 10)
+    }
+    func testAverageGoalsRealistic() {
+        var w = WorldGenerator.newWorld(careerName: "t", managerName: "t", startSeason: 2026, clubsPerDivision: 10, difficulty: .normal, seed: 9)
+        WorldGenerator.startCareer(&w, clubId: 0)
+        let ids = w.clubIds(inDivision: 1); var goals = 0, n = 0
+        for k in 0..<120 {
+            let h = ids[k % 10], a = ids[(k * 3 + 1) % 10]; if h == a { continue }
+            let e = MatchService.makeEngine(&w, fixture: Fixture(id: 70000 + k, season: 2026, division: 1, round: 1, date: w.date, home: h, away: a), commentary: false)
+            while !e.finished { e.autoManage(isHome: true); e.autoManage(isHome: false); e.step() }
+            goals += e.hg + e.ag; n += 1
+        }
+        let avg = Double(goals) / Double(n)
+        XCTAssertTrue((2.0...3.6).contains(avg), "average goals \(avg)")
     }
 }

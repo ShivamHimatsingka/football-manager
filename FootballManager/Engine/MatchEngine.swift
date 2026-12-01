@@ -84,6 +84,10 @@ final class MatchEngine {
     var ballDepth = 0.5          // 0 = own goal ... 1 = opposition goal, from the possessing team's view
     var ballLat = 0.5
     var flash: MatchEventType?
+    /// The one key action of the current minute, so the visual can stage exactly what the commentary says.
+    struct Play { var type: MatchEventType; var home: Bool; var actor: Int; var other: Int; var creator: Int }
+    var play: Play?
+    var playCreator = -1
 
     var totalMinutes: Int { 90 + s1 + s2 }
     var firstHalfEnd: Int { 45 + s1 }
@@ -107,7 +111,28 @@ final class MatchEngine {
         return "90+\(played - 90)'"
     }
 
+    static func playPriority(_ t: MatchEventType) -> Int {
+        switch t {
+        case .goal, .penaltyGoal: return 9
+        case .penaltyMiss: return 8
+        case .save, .shotOff, .blocked: return 7
+        case .red: return 6
+        case .yellow: return 5
+        case .corner: return 4
+        case .offside: return 3
+        case .foul: return 2
+        case .chance: return 1
+        default: return 0
+        }
+    }
+    func recordPlay(_ t: MatchEventType, _ isHome: Bool, _ pid: Int, _ other: Int) {
+        let pr = MatchEngine.playPriority(t)
+        guard pr > 0, pr > (play.map { MatchEngine.playPriority($0.type) } ?? 0) else { return }
+        play = Play(type: t, home: isHome, actor: pid, other: other, creator: playCreator)
+    }
+
     func emit(_ t: MatchEventType, _ isHome: Bool, _ pid: Int, other: Int = -1, text: String) {
+        recordPlay(t, isHome, pid, other)
         if !commentary && !(t == .goal || t == .penaltyGoal || t == .yellow || t == .red || t == .sub || t == .injury || t == .penaltyMiss || t == .halftime || t == .fulltime || t == .kickoff) { return }
         events.append(MatchEvent(id: eventId, minute: minute, label: label(max(minute, 1)), type: t, home: isHome, playerId: pid, otherId: other, text: commentary || t.isKey ? text : text))
         eventId += 1
@@ -252,6 +277,7 @@ final class MatchEngine {
     func step() {
         guard !finished else { return }
         minute += 1
+        play = nil; playCreator = -1
         if needsRecalc || minute % 8 == 0 { recalc() }
         let hStr = hs, aStr = aS
         // possession
@@ -264,7 +290,7 @@ final class MatchEngine {
         let ratio = clamp(pow(att.attack / max(def.defense, 20), 1.15), 0.55, 1.7)
         // passes
         let passRate = (homeBall ? 8.5 : 8.5) * (attTeam.tactics.passing == .short ? 1.15 : (attTeam.tactics.passing == .direct ? 0.8 : 1.0))
-        let baseAcc = clamp(0.62 + (att.control - def.control * 0.4) * 0.0012 + (attTeam.tactics.passing == .short ? 0.04 : 0) - (attTeam.tactics.passing == .direct ? 0.08 : 0), 0.55, 0.92)
+        let baseAcc = clamp(0.80 + (att.control - def.control * 0.4) * 0.0012 + (attTeam.tactics.passing == .short ? 0.04 : 0) - (attTeam.tactics.passing == .direct ? 0.08 : 0), 0.55, 0.92)
         let np = Int(passRate * rng.range(0.7, 1.3))
         if homeBall { home.stats.passes += np; home.stats.passesCompleted += Int(Double(np) * baseAcc) }
         else { away.stats.passes += np; away.stats.passesCompleted += Int(Double(np) * baseAcc) }
@@ -275,7 +301,8 @@ final class MatchEngine {
         ballDepth = clamp(ballDepth * 0.55 + want * 0.45 + rng.gauss(0, 0.07), 0.12, 0.8)
         ballLat = clamp(ballLat * 0.5 + 0.25 + rng.double() * 0.5, 0.08, 0.92)
         flash = nil
-        if rng.chance(0.31 * tempo * ratio) { attackSequence(homeBall: homeBall, ratio: ratio); ballDepth = 0.9 }
+        if rng.chance(0.40 * tempo * ratio) { attackSequence(homeBall: homeBall, ratio: ratio); ballDepth = 0.9 }
+        else if rng.chance(0.075 * ratio) { corner(homeBall: homeBall) }
         if events.count > evBefore, let e = events.last(where: { $0.type == .goal || $0.type == .penaltyGoal || $0.type == .save || $0.type == .shotOff || $0.type == .red || $0.type == .yellow }) { flash = e.type; if e.type == .goal || e.type == .penaltyGoal { ballDepth = 1.0; ballLat = 0.5 } }
         // fouls, offsides, injuries, cards handled per minute
         miscEvents(homeBall: homeBall)
@@ -335,6 +362,7 @@ final class MatchEngine {
         }
         guard let shooter = shooter else { return }
         let creatorOK = creator != nil && creator!.id != shooter.id
+        playCreator = creatorOK ? creator!.id : -1
         // Does the move break down before a shot?
         let breakdown = clamp(0.30 - (ratio - 1) * 0.15, 0.10, 0.5)
         if rng.chance(breakdown) {
@@ -388,8 +416,8 @@ final class MatchEngine {
         let gkNorm = clamp((gkVal - 30) / 60, 0, 1.2)
         let gkFactor = 1.4 - 0.7 * gkNorm
         // blocked / off target / on target
-        let pBlock = clamp(0.16 + (dStr.defense - aStr.attack) * 0.002, 0.08, 0.28)
-        let pOff = clamp(0.30 - 0.12 * fin + (shooter.instruction == .longShots ? 0.06 : 0), 0.12, 0.42)
+        let pBlock = clamp(0.30 + (dStr.defense - aStr.attack) * 0.002, 0.2, 0.4)
+        let pOff = clamp(0.51 - 0.15 * fin + (shooter.instruction == .longShots ? 0.06 : 0), 0.30, 0.55)
         let u = rng.double()
         let creatorName = creatorOK ? creator!.name : ""
         if u < pBlock {
@@ -405,7 +433,7 @@ final class MatchEngine {
         // on target
         modify(homeBall, shooter.id) { $0.onTarget += 1 }
         if homeBall { home.stats.onTarget += 1 } else { away.stats.onTarget += 1 }
-        let pGoal = clamp(0.27 * (xg / 0.114) * shooterFactor * gkFactor, 0.04, 0.85)
+        let pGoal = clamp(0.225 * (xg / 0.114) * shooterFactor * gkFactor, 0.04, 0.85)
         if rng.chance(pGoal) {
             scoreGoal(homeBall: homeBall, scorer: shooter, assister: creatorOK ? creator : nil, penalty: false, xg: xg)
         } else {
@@ -510,7 +538,7 @@ final class MatchEngine {
 
     func miscEvents(homeBall: Bool) {
         // fouls
-        if rng.chance(0.2) {
+        if rng.chance(0.235) {
             let foulerTeamHome = !homeBall
             let t = foulerTeamHome ? home : away
             let aggr = (t.tactics.pressing >= 4 ? 1.15 : 1.0) * (t.tactics.highPress ? 1.1 : 1.0)
@@ -518,9 +546,9 @@ final class MatchEngine {
                 modify(foulerTeamHome, f.id) { $0.fouls += 1 }
                 if foulerTeamHome { home.stats.fouls += 1 } else { away.stats.fouls += 1 }
                 if commentary { emit(.foul, foulerTeamHome, f.id, text: pickText(.foul, [f.name, (homeBall ? home : away).name])) }
-                let pCard = 0.13 * aggr * (f.personality == .temperamental ? 1.6 : 1.0)
+                let pCard = 0.13 * aggr * (f.personality == .temperamental ? 1.6 : 1.0) * (f.yellow >= 1 ? 0.3 : 1.0)
                 if rng.chance(pCard) { giveCard(isHome: foulerTeamHome, player: f) }
-                else if rng.chance(0.004) { giveCard(isHome: foulerTeamHome, player: f, forceRed: true) }
+                else if rng.chance(0.0012) { giveCard(isHome: foulerTeamHome, player: f, forceRed: true) }
             }
         }
         // injuries
@@ -582,8 +610,8 @@ final class MatchEngine {
         let t = isHome ? home : away
         let scoreDiff = isHome ? hg - ag : ag - hg
         let playedMin = minute - (minute > firstHalfEnd ? s1 : 0)
-        if !skipSubs && playedMin >= 55 && t.subsUsed < 5 && minute % 3 == 0 {
-            let limit = playedMin < 70 ? 1 : (playedMin < 80 ? 3 : 5)
+        if !skipSubs && playedMin >= 55 && t.subsUsed < 5 && minute % 2 == 0 {
+            let limit = playedMin < 62 ? 1 : (playedMin < 70 ? 2 : (playedMin < 78 ? 3 : (playedMin < 84 ? 4 : 5)))
             if t.subsUsed < limit {
                 // choose tiredest outfield player below threshold, or tactical sub
                 var cand = t.pitch.filter { $0.slotPos != .GK }.min { $0.energy < $1.energy }
@@ -599,7 +627,7 @@ final class MatchEngine {
                    let bi = t.bench.indices.filter({ t.bench[$0].natural.line == .def }).max(by: { t.bench[$0].overall < t.bench[$1].overall }) {
                     substituteTactical(isHome, out: f, bi); return
                 }
-                if let c = cand, c.energy < 62, let b = bestBenchIndex(isHome, replacing: c) { substitute(isHome: isHome, outId: c.id, benchIndex: b); cand = nil }
+                if let c = cand, (c.energy < 84 || rng.chance(0.12)), let b = bestBenchIndex(isHome, replacing: c) { substitute(isHome: isHome, outId: c.id, benchIndex: b); cand = nil }
             }
         }
         // mentality changes

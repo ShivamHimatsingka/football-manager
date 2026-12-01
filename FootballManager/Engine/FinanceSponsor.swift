@@ -16,7 +16,7 @@ enum Fin {
     }
 
     static func annualBroadcast(_ w: World, _ c: Club) -> Int {
-        let base = c.division == 1 ? 6_000_000 + c.reputation * 60_000 : 1_500_000 + c.reputation * 15_000
+        let base = c.topTier ? 6_000_000 + c.reputation * 60_000 : 1_500_000 + c.reputation * 15_000
         return Int(Double(base) * w.incomeFactor(c.id))
     }
 
@@ -128,7 +128,7 @@ enum Fin {
 enum SponsorEngine {
     static func index(_ w: World, _ c: Club) -> Double {
         let r = pow(Double(c.reputation) / 100, 1.8)
-        let div = c.division == 1 ? 1.0 : 0.38
+        let div = c.topTier ? 1.0 : 0.38
         let pos = Double(c.lastSeasonPosition > 0 ? c.lastSeasonPosition : w.clubsPerDivision)
         let posF = 1.1 - 0.25 * pos / Double(w.clubsPerDivision)
         let form = 0.9 + 0.2 * c.fanSatisfaction / 100
@@ -153,7 +153,7 @@ enum SponsorEngine {
         if !renewal { var tries = 0; while taken.contains(brand) && tries < 10 { brand = w.rng.pick(brands); tries += 1 } }
         var bonuses: [SponsorBonus] = []
         let b = max(20_000, ask / 12)
-        if c.division == 1 { bonuses.append(SponsorBonus(kind: .topThree, amount: b * 2)); bonuses.append(SponsorBonus(kind: .titleWin, amount: b * 4)) }
+        if c.topTier { bonuses.append(SponsorBonus(kind: .topThree, amount: b * 2)); bonuses.append(SponsorBonus(kind: .titleWin, amount: b * 4)) }
         else { bonuses.append(SponsorBonus(kind: .promotion, amount: b * 3)) }
         bonuses.append(SponsorBonus(kind: .survival, amount: b)); bonuses.append(SponsorBonus(kind: .perWin, amount: max(5_000, b / 20)))
         var conds: [String] = ["Club must wear sponsor branding on all matchdays."]

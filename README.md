@@ -2,14 +2,14 @@
 
 # Football Manager
 
-A native macOS football management game (SwiftUI). Two divisions, a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
+A native macOS football management game (SwiftUI). Real clubs from England, Spain, Germany, Italy and France (two divisions each, squads as of June 2026), a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
 
 ![Competitions](Screenshots/R_Competitions.png)
 ![Live match](Screenshots/R_Match2D.png)
 
 ## Install (macOS 14 Sonoma or newer)
 
-1. Download **FootballManager-0.0.14-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.15-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into **Applications**.
 3. The app is ad-hoc signed (not notarised). First launch: **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -24,7 +24,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Playing
 
-1. **New Career** → *Real clubs & players* (Premier League + Championship, squads as of 30 Nov 2026) or a fictional world (8–20 clubs per division, any start season).
+1. **New Career** → *Real clubs & players*, then pick a league pair (Premier League + Championship, La Liga + Segunda, Bundesliga + 2. Bundesliga, Serie A + Serie B, Ligue 1 + Ligue 2). Your career starts on 1 June 2026 with the summer window open. Clubs in the other four countries are an active transfer market (buy from and sell abroad). Or a fictional world (8–20 clubs per division, any start season).
 2. **Continue** (⌘↩) advances to your next match, **1 Day** (⌘D), or **Go to…** a date. Pause ⌘. · Save ⌘S · sidebar sections ⌘1–⌘9. **Fixtures → Key dates** shows windows, deadlines and renewals.
 3. **Matchday:** preview, team talk, then watch (2D pitch with live commentary, stats, banners for cards/subs/injuries) or quick-sim. Change mentality, pressing, tempo and make substitutions any time; the game pauses at half-time. Press conference afterwards.
 4. **Tactics screen**
@@ -41,8 +41,13 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Older saves from earlier versions are upgraded automatically when loaded.
 
 ## What is real, and what isn't
-In *Real clubs* mode, **real**: club names, stadiums/capacities, founding years, ~1,350 players' names, birth dates, nationalities, positions and photos (Wikidata / Wikimedia Commons, snapshot 30 Nov 2026). **Estimated or generated**: ratings and attributes (no free source exists), staff, sponsors, owners, managers, and clearly labelled academy filler players where a Wikidata squad is incomplete. For your own roster, add `~/Library/Application Support/FootballManager/Database/players.csv`:
+In *Real clubs* mode, **real**: clubs and their 2026-27 league placement (Wikipedia season pages), stadiums/capacities, founding years, players' names, birth dates, nationalities, photos (Wikidata / Wikimedia Commons), positions (from each player's Wikipedia infobox, falling back to Wikidata), and the **head coach** of every club (Wikidata).
+**Estimated**: player ratings. No free source publishes real FIFA/FM-style ratings, so each rating is derived from the player's Wikipedia prominence (number of language editions of his article), his club's standing, age and position, with a built-in list of ~340 well-known stars rated by hand. Treat ratings as informed estimates, not official values.
+**Generated placeholders**: backroom staff names, owners, sponsors, in-season youth intakes, and clearly labelled academy filler players where a Wikidata squad is incomplete. Clubs abroad only carry the real players found for them.
+For your own roster, add `~/Library/Application Support/FootballManager/Database/players.csv`:
 `Name,Nationality,Position,BirthYear,Overall,Potential[,skin,hairStyle,hairColor,beard]`.
+
+**Match engine:** calibrated against top-flight averages (≈2.7 goals, 25 shots, 8.5 on target, 10 corners, 3.6 yellows per game; run `FootballManager --simstats`). The 2D view stages each minute's key action (build-up, shot, save, corner, foul, offside) so what you see matches the commentary.
 
 For private, non-commercial use. Club and player names/images belong to their owners.
 

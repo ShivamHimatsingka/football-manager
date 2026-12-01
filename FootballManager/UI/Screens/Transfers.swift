@@ -311,6 +311,7 @@ struct StaffView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 ScreenHeader(title: "Staff", subtitle: "Weekly staff wages \(Fmt.money(w.staffWageBill(w.userClubId)))")
+                if w.realMode { Text("Backroom staff names are generated placeholders: no free database lists real coaches, scouts or physios. Real head coaches are used as the managers of AI clubs.").font(.caption).foregroundStyle(Theme.warn) }
                 Panel(title: "My backroom team") {
                     VStack(spacing: 2) {
                         ForEach(StaffRole.allCases) { role in
@@ -370,7 +371,7 @@ struct ScoutingView: View {
                             Picker("Scout", selection: $scoutId) { ForEach(scouts) { Text("\($0.name) (\($0.ability))").tag($0.id) } }.frame(width: 230)
                             Picker("Nationality", selection: $nationality) { Text("Any").tag("Any"); ForEach(WorldData.nationalities, id: \.self) { Text($0).tag($0) } }.frame(width: 190)
                             Picker("Position", selection: $position) { Text("Any").tag(Position?.none); ForEach(Position.allCases) { Text($0.rawValue).tag(Optional($0)) } }.frame(width: 140)
-                            Picker("Where", selection: $division) { Text("Anywhere").tag(0); Text("Division 1").tag(1); Text("Division 2").tag(2); Text("Free agents").tag(-1) }.frame(width: 160)
+                            Picker("Where", selection: $division) { Text("Anywhere").tag(0); Text(w.leagueName(1)).tag(1); Text(w.leagueName(2)).tag(2); Text("Abroad").tag(3); Text("Free agents").tag(-1) }.frame(width: 160)
                         }
                         HStack { Stepper("Min age \(minAge)", value: $minAge, in: 15...40); Stepper("Max age \(maxAge)", value: $maxAge, in: 15...40)
                             Button("Assign") { let sid = scouts.contains { $0.id == scoutId } ? scoutId : scouts[0].id; store.mutate { let id = $0.scouting.nextId; $0.scouting.nextId += 1; $0.scouting.assignments.append(ScoutAssignment(id: id, scoutId: sid, nationality: nationality, position: position, minAge: minAge, maxAge: maxAge, division: division)) } }.buttonStyle(.borderedProminent).tint(Theme.accent) }
