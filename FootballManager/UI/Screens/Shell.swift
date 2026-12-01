@@ -181,6 +181,13 @@ struct GameShell: View {
                     if item == .inbox, Inbox.unreadCount(w) > 0 { Text("\(Inbox.unreadCount(w))").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 1).background(Theme.bad).clipShape(Capsule()) }
                 }.tag(item)
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 0) { Text("FOOTBALL").font(.system(size: 11, weight: .heavy)).tracking(2); Text("MANAGER").font(.system(size: 11, weight: .heavy)).tracking(2).foregroundStyle(Theme.accent) }
+                    Spacer()
+                }.padding(.horizontal, 12).padding(.vertical, 8)
+            }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 230)
         } detail: {
             VStack(spacing: 0) {

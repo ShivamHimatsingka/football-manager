@@ -242,6 +242,12 @@ struct SettingsView: View {
     var body: some View {
         let w = store.w
         Form {
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 2) { Text("Football Manager").font(.title3.bold()); Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")").font(.caption).foregroundStyle(.secondary) }
+                }
+            }
             Section("Appearance") {
                 Picker("Theme", selection: $store.settings.appearance) { Text("System").tag(0); Text("Light").tag(1); Text("Dark").tag(2) }
                 Picker("Currency", selection: $store.settings.currency) { ForEach(Currency.allCases) { Text($0.rawValue + " " + String(describing: $0).uppercased()).tag($0) } }
