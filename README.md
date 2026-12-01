@@ -9,7 +9,7 @@ A native macOS football management game (SwiftUI). Two divisions, a full season 
 
 ## Install (macOS 14 Sonoma or newer)
 
-1. Download **FootballManager-0.0.13-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.14-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into **Applications**.
 3. The app is ad-hoc signed (not notarised). First launch: **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash

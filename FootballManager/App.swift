@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 @main
 struct Entry {
@@ -40,11 +41,21 @@ struct RootView: View {
         Group {
             if store.hasWorld { GameShell() } else { MainMenuView() }
         }
+        .onAppear { AppIcon.apply() }
         .alert("Football Manager", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
             Button("OK") { store.notice = nil }
         } message: { Text(store.notice ?? "") }
         .alert("Save problem", isPresented: Binding(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } })) {
             Button("OK") { store.saveError = nil }
         } message: { Text(store.saveError ?? "") }
+    }
+}
+
+
+/// Sets the Dock icon from the bundled logo at launch, so it is right even when macOS has a stale cached icon.
+enum AppIcon {
+    static func apply() {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"), let img = NSImage(contentsOf: url) { NSApp.applicationIconImage = img }
+        else if let img = NSImage(named: "AppIcon") { NSApp.applicationIconImage = img }
     }
 }
