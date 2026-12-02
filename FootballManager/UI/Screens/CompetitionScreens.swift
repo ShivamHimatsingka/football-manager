@@ -74,7 +74,7 @@ struct FixturesView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack { ScreenHeader(title: "Fixtures & Results"); Spacer()
                 Picker("", selection: $mode) { Text("My fixtures").tag(0); Text("All matches").tag(1) }.pickerStyle(.segmented).frame(width: 220)
-                if mode == 1 { Picker("", selection: $div) { Text("Div 1").tag(1); Text("Div 2").tag(2) }.pickerStyle(.segmented).frame(width: 140); Stepper("Round \(round)", value: $round, in: 1...max(1, (w.clubsPerDivision - 1) * 2)).frame(width: 140) } }
+                if mode == 1 { Picker("", selection: $div) { Text("Div 1").tag(1); Text("Div 2").tag(2); Text("Cup").tag(9) }.pickerStyle(.segmented).frame(width: 190); Stepper(div == 9 ? CupEngine.roundName(min(round, w.cup?.totalRounds ?? 1), total: w.cup?.totalRounds ?? 1) : "Round \(round)", value: $round, in: 1...max(1, div == 9 ? (w.cup?.totalRounds ?? 1) : (w.clubsPerDivision - 1) * 2)).frame(width: 190) } }
             if mode == 0 {
                 Panel(title: "Key dates", icon: "calendar.badge.clock") {
                     ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) {
@@ -92,7 +92,8 @@ struct FixturesView: View {
                     Text(w.clubName(f.home)).frame(maxWidth: .infinity, alignment: .trailing).fontWeight(f.home == w.userClubId ? .bold : .regular)
                     Text(f.played ? "\(f.hg) - \(f.ag)" : "v").font(.callout.bold().monospacedDigit()).frame(width: 60)
                     Text(w.clubName(f.away)).frame(maxWidth: .infinity, alignment: .leading).fontWeight(f.away == w.userClubId ? .bold : .regular)
-                    if f.isFriendly { Pill(text: "FRIENDLY") } else { Text("R\(f.round)").font(.caption).foregroundStyle(.secondary).frame(width: 30) }
+                    if f.isFriendly { Pill(text: "FRIENDLY") } else if f.isCup { Pill(text: "CUP R\(f.round)") } else { Text("R\(f.round)").font(.caption).foregroundStyle(.secondary).frame(width: 30) }
+                    if w.isDerby(f.home, f.away) { Pill(text: "DERBY") }
                     if f.played, w.report(for: f.id) != nil { Button("Report") { report = f.id }.buttonStyle(.link) } else { Spacer().frame(width: 50) }
                 }.padding(.vertical, 1).listRowBackground(f.involves(w.userClubId) ? Theme.accent.opacity(0.1) : Color.clear)
             }

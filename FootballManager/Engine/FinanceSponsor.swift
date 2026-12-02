@@ -20,9 +20,9 @@ enum Fin {
         return Int(Double(base) * w.incomeFactor(c.id))
     }
 
-    static func monthlyCosts(_ w: World, _ c: Club) -> [(FinCat, Int)] {
+    static func monthlyCosts(_ w: World, _ c: Club, wageBill: Int? = nil) -> [(FinCat, Int)] {
         let fd = 1 - Double(w.bestStaff(c.id, .finance)) * 0.004
-        let wages = w.wageBill(c.id) * 52 / 12
+        let wages = (wageBill ?? w.wageBill(c.id)) * 52 / 12
         return [
             (.playerWages, wages),
             (.staffWages, w.staffWageBill(c.id) * 52 / 12),
@@ -43,9 +43,11 @@ enum Fin {
 
     /// Runs on the 1st of every month for every club.
     static func monthly(_ w: inout World) {
+        let bills = w.wageBills()
         for c in w.clubs.all {
             let id = c.id
-            for (cat, amt) in monthlyCosts(w, c) { post(&w, id, cat, amt, cat.rawValue + " – " + GameDate.monthNames[(w.date.month + 10) % 12]) }
+            let wb = bills[id] ?? 0
+            for (cat, amt) in monthlyCosts(w, c, wageBill: wb) { post(&w, id, cat, amt, cat.rawValue + " – " + GameDate.monthNames[(w.date.month + 10) % 12]) }
             for d in w.deals where d.clubId == id { post(&w, id, .sponsorship, d.annual / 12, "\(d.sponsor) (\(d.slot.rawValue))") }
             post(&w, id, .merchandise, Int(Double(c.fanbase) * 0.2 * (0.6 + Double(c.commercialLevel) / 20) * (0.7 + c.fanSatisfaction / 200) / 12 * w.incomeFactor(id)), "Merchandise sales")
             post(&w, id, .broadcasting, annualBroadcast(w, c) / 12, "Broadcasting revenue")
@@ -59,12 +61,12 @@ enum Fin {
             }
             if cc.balance < 0 { post(&w, id, .interest, -cc.balance / 100, "Overdraft interest") }
             // AI rescue funding so the world never collapses
-            if id != w.userClubId && w.club(id).balance < -(w.wageBill(id) * 8) {
+            if id != w.userClubId && w.club(id).balance < -(wb * 8) {
                 let inject = Int(Double(-w.club(id).balance) * 1.3) + 1_000_000
                 post(&w, id, .boardFunds, inject, "Owner funds injection")
                 if w.rng.chance(0.3) { News.post(&w, .finance, "\(c.name) owner steps in with \(Fmt.money(inject))", "Financial pressure forced the owner to inject cash into \(c.name).", [id]) }
             }
-            if id != w.userClubId && w.club(id).balance < 0 && w.club(id).debt < w.wageBill(id) * 30 { w.clubs[id]!.debt += abs(w.club(id).balance) / 4 }
+            if id != w.userClubId && w.club(id).balance < 0 && w.club(id).debt < wb * 30 { w.clubs[id]!.debt += abs(w.club(id).balance) / 4 }
             // construction
             for p in w.club(id).projects where p.end <= w.date { completeProject(&w, id, p) }
         }

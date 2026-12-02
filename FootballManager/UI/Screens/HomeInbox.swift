@@ -97,13 +97,14 @@ struct FixtureLine: View {
             Text(home ? "H" : "A").font(.caption.bold()).frame(width: 14)
             if let oc = w.clubs[opp] { CrestView(club: oc, size: 16) }
             Text(w.clubName(opp)).lineLimit(1)
-            if f.isFriendly { Pill(text: "FRIENDLY") }
+            if f.isFriendly { Pill(text: "FRIENDLY") } else if f.isCup { Pill(text: "CUP") }
+            if w.isDerby(f.home, f.away) { Pill(text: "DERBY") }
             Spacer()
             if f.played {
                 Text("\(f.hg)-\(f.ag)").font(.callout.bold().monospacedDigit())
                 let r = f.result(for: perspective)
                 Text(r).font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 16, height: 16).background(r == "W" ? Theme.good : (r == "D" ? Theme.warn : Theme.bad)).clipShape(RoundedRectangle(cornerRadius: 3))
-            } else { Text(f.isFriendly ? "" : "R\(f.round)").font(.caption).foregroundStyle(.secondary) }
+            } else { Text(f.isFriendly ? "" : (f.isCup ? "CUP" : "R\(f.round)")).font(.caption).foregroundStyle(.secondary) }
         }.font(.callout).padding(.vertical, 3)
     }
 }

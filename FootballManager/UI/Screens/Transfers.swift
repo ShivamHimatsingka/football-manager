@@ -332,7 +332,7 @@ struct StaffView: View {
     }
     func staffRow(_ s: Staff, hire: Bool) -> some View {
         HStack {
-            Text(s.name).frame(width: 150, alignment: .leading)
+            HStack(spacing: 3) { Text(s.name); if s.real == true { Image(systemName: "checkmark.seal.fill").font(.caption2).foregroundStyle(Theme.good).help("Real person (Transfermarkt)") } }.frame(width: 170, alignment: .leading)
             if hire { Pill(text: s.role.rawValue) }
             Text("Age \(s.age)").font(.caption).foregroundStyle(.secondary).frame(width: 52)
             HStack(spacing: 4) { Text("Ability").font(.caption); MeterBar(value: Double(s.ability) / 20, color: Theme.ratingColor(s.ability * 5)).frame(width: 70); Text("\(s.ability)").font(.caption.monospacedDigit()) }

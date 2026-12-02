@@ -24,6 +24,7 @@ enum SeasonEngine {
                 }
             }
         }
+        CupEngine.schedule(&w)
         // pre-season friendlies
         for week in 0..<(midSeason ? 0 : 2) {
             var ids = w.clubs.all.filter { $0.division <= 2 }.map { $0.id }
@@ -39,7 +40,7 @@ enum SeasonEngine {
         w.fixtures.sort { $0.date < $1.date }
     }
 
-    static func lastLeagueDate(_ w: World) -> GameDate { w.fixtures.filter { !$0.isFriendly }.map { $0.date }.max() ?? w.date }
+    static func lastLeagueDate(_ w: World) -> GameDate { w.fixtures.filter { $0.isLeague }.map { $0.date }.max() ?? w.date }
 
     /// Pays prize money and finishes the league competition once the last fixture is played.
     static func finishLeague(_ w: inout World) {
@@ -222,6 +223,7 @@ enum GameEngine {
         let today = w.fixtures.filter { $0.date == w.date && !$0.played }
         for f in today { MatchService.simulate(&w, fixtureId: f.id) }
         if !today.isEmpty { afterMatchday(&w, today) }
+        CupEngine.advance(&w)
         Development.daily(&w)
         TransferEngine.processUserBids(&w)
         TransferEngine.generateOffersForUser(&w)
@@ -232,13 +234,13 @@ enum GameEngine {
         let d = w.date
         if d.weekday == 1 { ScoutingEngine.weekly(&w); previewMessage(&w) }
         // season end events
-        if !w.prizePaid && w.date > SeasonEngine.lastLeagueDate(w) && w.fixtures.filter({ !$0.isFriendly }).allSatisfy({ $0.played }) { SeasonEngine.finishLeague(&w) }
+        if !w.prizePaid && w.date > SeasonEngine.lastLeagueDate(w) && w.fixtures.filter({ $0.isLeague }).allSatisfy({ $0.played }) { SeasonEngine.finishLeague(&w) }
         if d.month == 5 && d.dayOfMonth == 25 { SeasonEngine.ceremony(&w) }
         if d.month == 4 && d.dayOfMonth == 1 { TransferEngine.aiRenewals(&w) }
         if d.month == 9 && d.dayOfMonth == 1 || d.month == 2 && d.dayOfMonth == 1 { windowClosedNews(&w) }
         if d.month == 8 && d.dayOfMonth == 31 || d.month == 1 && d.dayOfMonth == 31 { News.post(&w, .transfer, "Transfer window slams shut", "Deadline day is here as clubs complete their final business.", [], importance: 2) }
         if d.dayOfMonth == 1 { monthly(&w) }
-        if d.month == 6 && d.dayOfMonth == 30 && w.fixtures.contains(where: { !$0.isFriendly && $0.played }) {
+        if d.month == 6 && d.dayOfMonth == 30 && w.fixtures.contains(where: { $0.isLeague && $0.played }) {
             SeasonEngine.rollover(&w)
             autosaveCounter(&w)
             return w.phase == .dismissed ? .dismissed : .none
@@ -277,7 +279,7 @@ enum GameEngine {
     static func afterMatchday(_ w: inout World, _ fixtures: [Fixture]) {
         for f in fixtures where f.involves(w.userClubId) { if let ff = w.fixtures.first(where: { $0.id == f.id }) { BoardEngine.afterUserMatch(&w, ff) } }
         // league news on matchday: leader changes
-        if let f = fixtures.first(where: { !$0.isFriendly }) {
+        if let f = fixtures.first(where: { $0.isLeague }) {
             let t = w.table(1)
             if f.round % 5 == 0, let top = t.first, top.played > 0 { News.post(&w, .league, "\(w.clubName(top.clubId)) lead the way after round \(f.round)", "\(w.clubName(top.clubId)) top the \(w.leagueName(1)) with \(top.points) points.", [top.clubId]) }
         }
@@ -289,6 +291,6 @@ enum GameEngine {
         let opp = f.home == uid ? f.away : f.home
         let o = w.club(opp)
         let pos = w.position(of: opp)
-        Inbox.send(&w, .preview, "Assistant Manager", "Preview: \(f.home == uid ? "v" : "at") \(o.name)", "\(f.isFriendly ? "Friendly" : "League") match on \(Fmt.dateWithDay(f.date)). \(o.name) are \(f.isFriendly ? "" : "\(pos)\(BoardEngine.ordinal(pos)) in the table and ")strength \(w.teamRating(opp)) vs our \(w.teamRating(uid)). Recent form: \(o.form.suffix(5).joined()). They usually play \(o.manager.preferredFormation.rawValue).", action: .match(f.id))
+        Inbox.send(&w, .preview, "Assistant Manager", "Preview: \(f.home == uid ? "v" : "at") \(o.name)", "\(f.isFriendly ? "Friendly" : (f.isCup ? w.leagueName(9) + " tie" : "League match"))\(w.isDerby(f.home, f.away) ? " (DERBY – the fans expect a win and tempers will run high)" : "") on \(Fmt.dateWithDay(f.date)). \(o.name) are \(f.isFriendly || f.isCup ? "" : "\(pos)\(BoardEngine.ordinal(pos)) in the table and ")strength \(w.teamRating(opp)) vs our \(w.teamRating(uid)). Recent form: \(o.form.suffix(5).joined()). They usually play \(o.manager.preferredFormation.rawValue).", action: .match(f.id))
     }
 }

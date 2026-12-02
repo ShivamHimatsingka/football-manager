@@ -265,6 +265,7 @@ struct Club: Codable, Identifiable {
     var board: Board
     var chemistry: Double = 60
     var honours: [Honour] = []
+    var rivals: [Int] = []
     var projects: [ClubProject] = []
     var trainingFocus: TrainingFocus = .balanced
     var trainingIntensity: Int = 2

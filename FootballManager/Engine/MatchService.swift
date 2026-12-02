@@ -147,6 +147,8 @@ enum MatchService {
         var d = Double(h.avgAttendance) * (1 + Double(a.reputation - 55) * 0.004) * (0.9 + h.fanSatisfaction / 100 * 0.2)
         d *= Decisions.priceDemandFactor(h)
         if f.isFriendly { d *= 0.55 }
+        if h.rivals.contains(a.id) { d *= 1.10 }
+        if f.isCup { d *= 0.9 }
         return clamp(Int(d), 500, h.capacity)
     }
 
@@ -158,8 +160,10 @@ enum MatchService {
         let att = attendance(w, fixture: f)
         let ha = 0.02 + 0.035 * Double(att) / Double(max(w.club(f.home).capacity, 1))
         let seed = w.rng.next()
-        return MatchEngine(home: makeTeam(w, clubId: f.home, isHome: true), away: makeTeam(w, clubId: f.away, isHome: false), seed: seed,
-                           fixtureId: f.id, attendance: att, homeAdvantage: ha, commentary: commentary)
+        let eng = MatchEngine(home: makeTeam(w, clubId: f.home, isHome: true), away: makeTeam(w, clubId: f.away, isHome: false), seed: seed,
+                              fixtureId: f.id, attendance: att, homeAdvantage: ha, commentary: commentary)
+        if w.isDerby(f.home, f.away) { eng.intensity = 1.3 }   // derbies are fierce: more fouls and cards
+        return eng
     }
 
     /// Simulate an AI-vs-AI (or auto) fixture fully and apply it.
@@ -243,6 +247,19 @@ enum MatchService {
             c.lastXI = Array(team.allUsed.filter { $0.started }.map { $0.id })
             if league { c.fanSatisfaction = clamp(c.fanSatisfaction + (gf > ga ? 1.8 : (gf < ga ? -1.6 : -0.2)), 5, 100) }
             w.clubs[cid] = c
+        }
+        // derby bragging rights: bigger swings in fan mood, morale and board confidence
+        if w.isDerby(f.home, f.away) && f.hg != f.ag {
+            let win = f.hg > f.ag ? f.home : f.away, lose = f.hg > f.ag ? f.away : f.home
+            w.clubs[win]!.fanSatisfaction = clamp(w.club(win).fanSatisfaction + 4, 5, 100)
+            w.clubs[lose]!.fanSatisfaction = clamp(w.club(lose).fanSatisfaction - 4, 5, 100)
+            for id in w.players.dict.keys {
+                guard let cid = w.players[id]?.clubId else { continue }
+                if cid == win { w.players[id]!.morale = clamp(w.players[id]!.morale + 4, 5, 100) }
+                else if cid == lose { w.players[id]!.morale = clamp(w.players[id]!.morale - 4, 5, 100) }
+            }
+            for (cid, d) in [(win, 3.0), (lose, -3.0)] where cid == w.userClubId { w.clubs[cid]!.board.confidence = clamp(w.club(cid).board.confidence + d, 0, 100) }
+            News.post(&w, .match, "Derby day: \(w.clubName(win)) beat \(w.clubName(lose)) \(max(f.hg, f.ag))-\(min(f.hg, f.ag))", "Bragging rights go to \(w.clubName(win)) in the \(w.clubName(f.home)) v \(w.clubName(f.away)) derby.", [f.home, f.away], importance: 3)
         }
         // income
         let hc = w.club(f.home)

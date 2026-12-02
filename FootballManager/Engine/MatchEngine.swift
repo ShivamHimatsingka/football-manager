@@ -78,6 +78,7 @@ final class MatchEngine {
     private var needsRecalc = true
     var fixtureId: Int
     var attendance: Int
+    var intensity = 1.0
     var halfTimeReached = false
     var intensityFactor = 1.0
     var ballHome = true          // which team has the ball (for visualisation)
@@ -538,7 +539,7 @@ final class MatchEngine {
 
     func miscEvents(homeBall: Bool) {
         // fouls
-        if rng.chance(0.235) {
+        if rng.chance(0.235 * intensity) {
             let foulerTeamHome = !homeBall
             let t = foulerTeamHome ? home : away
             let aggr = (t.tactics.pressing >= 4 ? 1.15 : 1.0) * (t.tactics.highPress ? 1.1 : 1.0)

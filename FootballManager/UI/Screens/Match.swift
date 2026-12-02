@@ -118,7 +118,7 @@ struct MatchFlowView: View {
             }.frame(width: 160)
             Text(e.away.name).font(.title3.bold()).frame(width: 190, alignment: .trailing); CrestView(club: ac, size: 48)
             Spacer()
-            VStack(alignment: .trailing) { Text(fixture.isFriendly ? "Friendly" : "\(match.store.w.leagueName(fixture.division)) • Round \(fixture.round)").font(.caption).foregroundStyle(.secondary); Text("\(hc.stadiumName) • \(Fmt.grouped(e.attendance))").font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .trailing) { Text(fixture.isFriendly ? "Friendly" : (fixture.isCup ? "\(match.store.w.leagueName(9)) • \(CupEngine.roundName(fixture.round, total: match.store.w.cup?.totalRounds ?? 1))" : "\(match.store.w.leagueName(fixture.division)) • Round \(fixture.round)") + (match.store.w.isDerby(fixture.home, fixture.away) ? " • DERBY" : "")).font(.caption).foregroundStyle(.secondary); Text("\(hc.stadiumName) • \(Fmt.grouped(e.attendance))").font(.caption).foregroundStyle(.secondary) }
         }.padding(.horizontal, 20).padding(.vertical, 10).background(Theme.panel)
     }
     var fixture: Fixture { match.fixture }

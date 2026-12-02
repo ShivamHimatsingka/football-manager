@@ -5,7 +5,7 @@ import Foundation
 /// head coaches, backroom staff names and owners/presidents.
 /// Estimated: attribute values/ratings (derived from market value, age and known star ratings). Generated: sponsors, missing staff roles, and academy filler players.
 struct RWCoach: Codable { var name: String; var dob: String?; var nat: String? }
-struct RWClub: Codable { var qid: String; var name: String; var league: Int; var stadium: String; var cap: Int; var founded: Int; var city: String; var logo: String; var country: String?; var coach: RWCoach?; var wiki: String?; var tm: String?; var owner: String?; var staff: [RWStaff]? }
+struct RWClub: Codable { var qid: String; var name: String; var league: Int; var stadium: String; var cap: Int; var founded: Int; var city: String; var logo: String; var country: String?; var coach: RWCoach?; var wiki: String?; var tm: String?; var owner: String?; var staff: [RWStaff]?; var ca: Int?; var cb: Int? }
 struct RWStaff: Codable { var name: String; var role: String; var age: Int; var nat: String }
 struct RWPlayer: Codable { var id: String; var name: String; var dob: String; var pos: String; var alt: [String]; var nat: String; var img: String; var club: String; var ovr: Int; var pot: Int; var est: Bool; var val: Int?; var num: Int? }
 struct RWData: Codable { var clubs: [RWClub]; var players: [RWPlayer] }
@@ -16,14 +16,19 @@ enum RealWorld {
         return try? JSONDecoder().decode(RWData.self, from: d)
     }
 
-    static var countries: [String] { ["England", "Spain", "Germany", "Italy", "France"] }
+    static var countries: [String] { ["England", "Spain", "Germany", "Italy", "France", "Netherlands", "Portugal", "Scotland", "Belgium", "Turkey"] }
     static func leagueName(_ country: String, _ tier: Int) -> String {
         switch (country, tier) {
         case ("England", 1): return "Premier League"; case ("England", _): return "EFL Championship"
         case ("Spain", 1): return "La Liga"; case ("Spain", _): return "Segunda División"
         case ("Germany", 1): return "Bundesliga"; case ("Germany", _): return "2. Bundesliga"
         case ("Italy", 1): return "Serie A"; case ("Italy", _): return "Serie B"
-        case ("France", 1): return "Ligue 1"; default: return "Ligue 2"
+        case ("France", 1): return "Ligue 1"; case ("France", _): return "Ligue 2"
+        case ("Netherlands", 1): return "Eredivisie"; case ("Netherlands", _): return "Eerste Divisie"
+        case ("Portugal", 1): return "Primeira Liga"; case ("Portugal", _): return "Liga Portugal 2"
+        case ("Scotland", 1): return "Scottish Premiership"; case ("Scotland", _): return "Scottish Championship"
+        case ("Belgium", 1): return "Belgian Pro League"; case ("Belgium", _): return "Challenger Pro League"
+        case ("Turkey", 1): return "Süper Lig"; default: return "TFF 1. Lig"
         }
     }
 
@@ -52,13 +57,15 @@ enum RealWorld {
             let str = strength(c)
             let abr = !home(c)
             let rep = clamp(Int((str - 58) * 2.4 + 28) - (abr && c.league == 2 ? 4 : 0), 22, 97)
-            let meta = RealWorld.meta(for: c.name, index: i)
+            var meta = RealWorld.meta(for: c.name, index: i)
+            if !RealWorld.hasKnownColors(c.name), let ca = c.ca, let cb = c.cb { meta.a = ca; meta.b = cb }
             let capacity = c.cap > 1000 ? c.cap : 6000 + (rep - 28) * 700
             let fill = clamp(0.62 + Double(rep) * 0.0034 + w.rng.range(-0.03, 0.03), 0.55, 0.97)
             let att = Int(Double(capacity) * fill)
             let style = [AIStyle.balanced, .balanced, .youthDeveloper, .bigSpender, .stable, .dealer][w.rng.int(0...5)]
-            let formation = [FormationKind.f433, .f442, .f4231, .f352, .f4141][w.rng.int(0...4)]
-            let ps: PlayStyle = style == .youthDeveloper ? .possession : (style == .stable ? .counter : (style == .bigSpender ? .highPress : PlayStyle.allCases[w.rng.int(0...5)]))
+            var formation = [FormationKind.f433, .f442, .f4231, .f352, .f4141][w.rng.int(0...4)]
+            var ps: PlayStyle = style == .youthDeveloper ? .possession : (style == .stable ? .counter : (style == .bigSpender ? .highPress : PlayStyle.allCases[w.rng.int(0...5)]))
+            if let sig = SignatureStyles.lookup(c.name) { formation = sig.0; ps = sig.1 }   // well-known identities (e.g. Atlético low block, Liverpool press)
             func lvl() -> Int { clamp(Int((Double(rep) / 6.2 + w.rng.gauss(0, 1.5)).rounded()), 2, 18) }
             let board = Board(confidence: 65, ownerName: (c.owner ?? "").isEmpty ? w.rng.pick(WorldData.owners) : c.owner!, ownerWealth: clamp(rep + w.rng.int(-15...15), 5, 99), ambition: clamp(rep + w.rng.int(-25...25), 10, 99), patience: w.rng.int(30...80), fanMood: 65)
             let mgr = ManagerProfile(name: c.coach?.name ?? WorldGenerator.nameOf(&w.rng), ability: clamp(Int(Double(rep) / 7.0 + w.rng.gauss(2, 2)), 4, 19), reputation: rep, preferredFormation: formation, preferredStyle: ps.rawValue, since: w.date)
@@ -73,6 +80,15 @@ enum RealWorld {
             w.clubs[i] = club
             w.books[i] = FinanceBook()
         }
+        // real rivalries
+        for (a, b) in Rivalries.pairs {
+            var found: (RWClub, RWClub)?
+            outer: for ca in ordered where Rivalries.matches(ca.name, a) { for cb in ordered where cb.qid != ca.qid && cb.country == ca.country && Rivalries.matches(cb.name, b) { found = (ca, cb); break outer } }
+            guard let (ca, cb) = found, let ia = idOf[ca.qid], let ib = idOf[cb.qid], ia != ib else { continue }
+            if !w.clubs[ia]!.rivals.contains(ib) { w.clubs[ia]!.rivals.append(ib) }
+            if !w.clubs[ib]!.rivals.contains(ia) { w.clubs[ib]!.rivals.append(ia) }
+        }
+        for c in w.clubs.all where !c.rivals.isEmpty { w.clubs[c.id]!.identity += " Derby rivals: " + c.rivals.map { w.clubs[$0]!.name }.joined(separator: ", ") + "." }
         for p in data.players { w.usedNames.insert(p.name) }
         for c in ordered {
             let cid = idOf[c.qid]!

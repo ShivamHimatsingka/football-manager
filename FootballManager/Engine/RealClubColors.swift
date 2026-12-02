@@ -62,6 +62,8 @@ extension RealWorld {
         ("Nancy", 0xFFFFFF, 0xE2001A, "ASNL"), ("Dijon", 0xE2001A, 0xFFFFFF, "DFCO"), ("Valenciennes", 0xE2001A, 0xFFFFFF, "VAFC"), ("Sochaux", 0xFDE100, 0x0A56A8, "FCSM")
     ]
 
+    static func hasKnownColors(_ name: String) -> Bool { colors.contains { name.contains($0.0) } }
+
     static func meta(for name: String, index: Int) -> (a: Int, b: Int, code: String) {
         if let m = colors.first(where: { name.contains($0.0) }) { return (m.1, m.2, m.3) }
         let pal = WorldData.palette[index % WorldData.palette.count]

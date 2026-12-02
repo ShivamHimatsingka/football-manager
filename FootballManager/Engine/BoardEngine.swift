@@ -46,7 +46,7 @@ enum BoardEngine {
     }
 
     static func afterUserMatch(_ w: inout World, _ f: Fixture) {
-        guard !f.isFriendly else { return }
+        guard f.isLeague else { return }
         let uid = w.userClubId
         let uh = f.home == uid
         let gf = uh ? f.hg : f.ag, ga = uh ? f.ag : f.hg
@@ -76,7 +76,7 @@ enum BoardEngine {
             default: break
             }
         }
-        let played = w.userFixtures().filter { $0.played && !$0.isFriendly }.count
+        let played = w.userFixtures().filter { $0.played && $0.isLeague }.count
         if played >= 4 {
             let d = pos <= target ? 1.0 : -Double(pos - target) * 0.5 / (w.difficulty.boardPatience)
             c.board.confidence = clamp(c.board.confidence + d, 0, 100)
@@ -193,7 +193,7 @@ enum BoardEngine {
     /// AI boards sack managers after sustained underperformance.
     static func aiMonthly(_ w: inout World) {
         for c in w.clubs.all where c.id != w.userClubId {
-            let played = w.fixtures.filter { $0.played && !$0.isFriendly && $0.involves(c.id) }.count
+            let played = w.fixtures.filter { $0.played && $0.isLeague && $0.involves(c.id) }.count
             guard played >= 8, w.date - c.manager.since > 120 else { continue }
             let pos = w.position(of: c.id)
             let exp = expectedRank(w, c.id)

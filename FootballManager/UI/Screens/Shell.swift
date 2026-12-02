@@ -251,7 +251,7 @@ struct TopBar: View {
                 let opp = f.home == c.id ? f.away : f.home
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Next: \(f.home == c.id ? "v" : "@") \(w.clubShort(opp))").font(.system(size: 12, weight: .semibold))
-                    Text(f.isFriendly ? "Friendly • \(Fmt.date(f.date))" : "Round \(f.round) • \(Fmt.date(f.date))").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text((f.isFriendly ? "Friendly" : (f.isCup ? w.leagueName(9) : "Round \(f.round)")) + (w.isDerby(f.home, f.away) ? " • DERBY" : "") + " • \(Fmt.date(f.date))").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
             Spacer()

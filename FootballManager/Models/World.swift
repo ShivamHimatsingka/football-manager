@@ -232,14 +232,17 @@ struct World: Codable {
     var usedNames: Set<String> = []
     var realMode = false
     var homeCountry: String? = nil
+    var cup: CupState? = nil
     var managerStats: ManagerStats? = nil
     var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
     func leagueName(_ d: Int) -> String {
+        if d == 9 { return CupEngine.name(self) }
         if realMode, let c = homeCountry { return RealWorld.leagueName(c, d) }
         return "Division \(d)"
     }
+    func isDerby(_ a: Int, _ b: Int) -> Bool { clubs[a]?.rivals.contains(b) ?? false }
     func size(of division: Int) -> Int { clubs.dict.values.filter { $0.division == division }.count }
     func club(_ id: Int) -> Club { clubs[id]! }
     func clubName(_ id: Int) -> String { clubs[id]?.name ?? "Free Agent" }
@@ -248,6 +251,13 @@ struct World: Codable {
     var userClubName: String { userClub.name }
     func squad(of clubId: Int) -> [Player] {
         players.dict.values.filter { $0.clubId == clubId && !$0.retired }.sorted { $0.overall > $1.overall }
+    }
+    /// All squads in one pass (use instead of calling squad(of:) in a loop over clubs).
+    func allSquads() -> [Int: [Player]] {
+        var g: [Int: [Player]] = [:]
+        for p in players.dict.values where p.clubId >= 0 && !p.retired { g[p.clubId, default: []].append(p) }
+        for k in g.keys { g[k]!.sort { $0.overall > $1.overall } }
+        return g
     }
     func clubIds(inDivision d: Int) -> [Int] {
         clubs.dict.values.filter { $0.division == d }.map { $0.id }.sorted()
@@ -296,6 +306,11 @@ struct World: Codable {
             sum + pl.wage
         }
         return p
+    }
+    func wageBills() -> [Int: Int] {
+        var g: [Int: Int] = [:]
+        for p in players.dict.values where p.clubId >= 0 && !p.retired { g[p.clubId, default: 0] += p.wage }
+        return g
     }
     func staffWageBill(_ clubId: Int) -> Int { staffOf(clubId).reduce(0) { $0 + $1.wage } }
 

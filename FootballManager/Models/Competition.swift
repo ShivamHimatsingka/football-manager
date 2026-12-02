@@ -3,7 +3,7 @@ import Foundation
 struct Fixture: Codable, Identifiable {
     var id: Int
     var season: Int
-    var division: Int      // 1, 2 or 0 = friendly
+    var division: Int      // 1, 2 = league, 9 = domestic cup, 0 = friendly
     var round: Int
     var date: GameDate
     var home: Int
@@ -12,7 +12,10 @@ struct Fixture: Codable, Identifiable {
     var ag: Int = 0
     var played = false
     var attendance = 0
+    var pensWinner: Int? = nil     // cup ties level after extra time
     var isFriendly: Bool { division == 0 }
+    var isCup: Bool { division == 9 }
+    var isLeague: Bool { division == 1 || division == 2 }
     func involves(_ c: Int) -> Bool { home == c || away == c }
     func result(for c: Int) -> String {
         guard played else { return "-" }

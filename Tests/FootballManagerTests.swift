@@ -173,13 +173,34 @@ final class RealWorldTests: XCTestCase {
         let real = w.players.dict.values.filter { $0.isReal }.count
         print("REAL WORLD:", w.clubs.count, "clubs,", real, "real players,", w.players.count - real, "generated fillers")
         WorldGenerator.startCareer(&w, clubId: 3)
-        var n = 0
-        while w.season == 2026 && n < 500 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
+        XCTAssertNotNil(w.cup, "a domestic cup is scheduled")
+        XCTAssertGreaterThan(w.clubs.all.filter { $0.rivals.count > 0 }.count, 20, "real derbies are loaded")
+        var n = 0, cupWinner: Int?
+        while w.season == 2026 && n < 500 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if let c = w.cup?.winner { cupWinner = c }; if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
+        XCTAssertNotNil(cupWinner, "the cup produced a winner")
         XCTAssertEqual(w.season, 2027)
         XCTAssertEqual(w.size(of: 1), n1); XCTAssertEqual(w.size(of: 2), n2)
         XCTAssertEqual(w.history[0].table2.count, n2)
         XCTAssertTrue(w.history[0].table1.allSatisfy { $0.played == (n1 - 1) * 2 })
         XCTAssertTrue(w.history[0].table2.allSatisfy { $0.played == (n2 - 1) * 2 })
+    }
+}
+
+@MainActor
+final class RealCountriesTests: XCTestCase {
+    func testEveryPlayableCountryStartsAndRuns() {
+        for country in RealWorld.countries {
+            guard var w = RealWorld.newWorld(careerName: "c", managerName: "t", difficulty: .normal, seed: 3, country: country) else { return XCTFail("no data") }
+            let n1 = w.size(of: 1), n2 = w.size(of: 2)
+            XCTAssertGreaterThanOrEqual(n1, 10, country); XCTAssertGreaterThanOrEqual(n2, 10, country)
+            XCTAssertEqual(n1 % 2, 0, country); XCTAssertEqual(n2 % 2, 0, country)
+            let top = w.clubs.all.filter { $0.division == 1 }.sorted { $0.reputation > $1.reputation }[n1 / 2]
+            WorldGenerator.startCareer(&w, clubId: top.id)
+            var n = 0
+            while n < 60 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w) }
+            XCTAssertTrue(w.clubs.all.filter { $0.division <= 2 }.allSatisfy { w.squad(of: $0.id).filter { $0.position == .GK }.count >= 2 }, country)
+            print("COUNTRY OK", country, n1, n2, w.size(of: 3))
+        }
     }
 }
 

@@ -2,14 +2,14 @@
 
 # Football Manager
 
-A native macOS football management game (SwiftUI). Real clubs from England, Spain, Germany, Italy and France (two divisions each, squads as of June 2026), a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
+A native macOS football management game (SwiftUI). Real clubs from 33 leagues in 23 countries: ten playable countries with two divisions each (England, Spain, Germany, Italy, France, Netherlands, Portugal, Scotland, Belgium, Turkey) plus 13 more top flights as a transfer market, a domestic cup with real derbies,, a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
 
 ![Competitions](Screenshots/R_Competitions.png)
 ![Live match](Screenshots/R_Match2D.png)
 
 ## Install (macOS 14 Sonoma or newer)
 
-1. Download **FootballManager-0.0.16-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.17-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into **Applications**.
 3. The app is ad-hoc signed (not notarised). First launch: **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -24,7 +24,7 @@ A native macOS football management game (SwiftUI). Real clubs from England, Spai
 
 ## Playing
 
-1. **New Career** → *Real clubs & players*, then pick a league pair (Premier League + Championship, La Liga + Segunda, Bundesliga + 2. Bundesliga, Serie A + Serie B, Ligue 1 + Ligue 2). Your career starts on 1 June 2026 with the summer window open. Clubs in the other four countries are an active transfer market (buy from and sell abroad). Or a fictional world (8–20 clubs per division, any start season).
+1. **New Career** → *Real clubs & players*, then pick a league pair (Premier League + Championship, La Liga + Segunda, Bundesliga + 2. Bundesliga, Serie A + Serie B, Ligue 1 + Ligue 2, Eredivisie, Primeira Liga, Scottish Premiership, Belgian Pro League or Süper Lig, each with its second tier). Your career starts on 1 June 2026 with the summer window open. All other clubs (including Brazil, Argentina, MLS, Saudi Pro League, Austria, Switzerland, Denmark, Greece, Poland, Czechia, Croatia, Norway, Sweden) are an active transfer market. Or a fictional world (8–20 clubs per division, any start season).
 2. **Continue** (⌘↩) advances to your next match, **1 Day** (⌘D), or **Go to…** a date. Pause ⌘. · Save ⌘S · sidebar sections ⌘1–⌘9. **Fixtures → Key dates** shows windows, deadlines and renewals.
 3. **Matchday:** preview, team talk, then watch (2D pitch with live commentary, stats, banners for cards/subs/injuries) or quick-sim. Change mentality, pressing, tempo and make substitutions any time; the game pauses at half-time. Press conference afterwards.
 4. **Tactics screen**
@@ -33,7 +33,8 @@ A native macOS football management game (SwiftUI). Real clubs from England, Spai
    - **Shape analysis** shows structure, XI rating, defence/midfield/attack strength and warnings (no keeper, empty slots, injured players, out-of-position players).
    - Save custom shapes under *My formations*. Choose a **captain** and **penalty taker**. The **assistant manager** suggests an approach based on your next opponent.
 5. **Transfers, Finances, Sponsorships, Club:** bids with instalments/bonuses/loans, personal terms, budgets and charts, sponsor negotiation, ticket prices and facility upgrades.
-6. Your board judges results *and* finances. Succeed and bigger clubs send **job offers**; **History → Manager career** tracks your record.
+6. **Domestic cup** (FA Cup, Copa del Rey, DFB-Pokal, Coppa Italia, ...): every club in your two divisions, single-leg midweek ties, extra time and penalties, prize money and honours. **Real derbies** (Manchester, Merseyside, North London, Old Firm, Clásico, Der Klassiker, Derby della Madonnina, Le Classique, De Klassieker, ...) bring bigger crowds, fiercer matches and larger swings in morale, fan mood and board confidence. AI clubs start with their real tactical identities (Atlético's low block, Liverpool's press, Barcelona's possession).
+7. Your board judges results *and* finances. Succeed and bigger clubs send **job offers**; **History → Manager career** tracks your record.
 
 **Decisions have consequences that scale with their size**: demoting your best player upsets him far more than a fringe player, selling a star hurts squad morale and fans, big tactical changes cost team chemistry, overpriced tickets cut attendance and fan mood.
 
@@ -41,9 +42,9 @@ A native macOS football management game (SwiftUI). Real clubs from England, Spai
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Older saves from earlier versions are upgraded automatically when loaded.
 
 ## What is real, and what isn't
-In *Real clubs* mode, **real** (from Transfermarkt, cross-checked against ESPN, Wikipedia/Wikidata and web searches): all 198 clubs and their 2026-27 league placement (full divisions), stadiums/capacities, players' names, birth dates, nationalities, **exact positions** (Centre-Back, Left Winger, Defensive Midfield, ...), market values, photos and crests, the **head coach** of every club, and real **backroom staff** (assistants, goalkeeping/fitness coaches, scouts, physios, academy heads) plus owners/presidents.
+In *Real clubs* mode, **real** (from Transfermarkt, cross-checked against ESPN, Wikipedia/Wikidata and web searches): all 576 clubs and their 2026-27 league placement (full divisions), stadiums/capacities, players' names, birth dates, nationalities, **exact positions** (Centre-Back, Left Winger, Defensive Midfield, ...), market values, photos and crests, the **head coach** of every club, and real **backroom staff** (assistants, goalkeeping/fitness coaches, scouts, physios, academy heads) plus owners/presidents.
 **Estimated**: player ratings. No free source publishes real FIFA/FM-style ratings, so each rating is derived from the player's Transfermarkt market value (shifted for age and position), with a built-in list of ~250 well-known stars rated by hand. Treat ratings as informed estimates, not official values.
-**Generated placeholders**: sponsors, staff roles a club does not list, free-agent staff, in-season youth intakes, and labelled academy filler players where a squad is thin. Data is a snapshot taken in December 2026, so a few coaches/players reflect moves made after the 1 June 2026 start date. Clubs abroad only carry real players.
+**Generated placeholders**: sponsors, staff roles a club does not list, free-agent staff, in-season youth intakes, and labelled academy filler players where a squad is thin. Data is a snapshot taken in December 2026, so a few coaches/players reflect moves made after the 1 June 2026 start date. Clubs abroad only carry real players and have no staff. Crest colours of clubs without a hand-set kit are taken from their crest.
 For your own roster, add `~/Library/Application Support/FootballManager/Database/players.csv`:
 `Name,Nationality,Position,BirthYear,Overall,Potential[,skin,hairStyle,hairColor,beard]`.
 
