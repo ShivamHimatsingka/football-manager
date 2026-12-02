@@ -159,6 +159,7 @@ enum SeasonEngine {
         w.date = GameDate(w.season, 7, 1)
         Development.youthIntake(&w)
         TransferEngine.refillStaff(&w)
+        let ratings = w.teamRatings()
         for c in w.clubs.all {
             var cc = c
             let profit = cc.lastSeasonProfit
@@ -171,13 +172,15 @@ enum SeasonEngine {
             cc.seasonTicketHolders = Int(Double(cc.avgAttendance) * 0.55)
             cc.form = []
             w.clubs[c.id] = cc
-            if c.id != uid { BoardEngine.setObjectives(&w, clubId: c.id) }
+            if c.id != uid { BoardEngine.setObjectives(&w, clubId: c.id, ratings: ratings) }
             if c.id != uid { AIManager.autoPickLineup(&w, clubId: c.id) }
             // season tickets income
             let st = Int(Double(cc.seasonTicketHolders * cc.ticketPrice * (n - 1)) * 0.9 * w.incomeFactor(cc.id))
             Fin.post(&w, c.id, .seasonTickets, st, "Season ticket sales \(Fmt.season(w.season))")
         }
         BoardEngine.setObjectives(&w, clubId: uid)
+        // expired contracts can leave a club without a keeper or full lines: top them up before the new season starts
+        TransferEngine.ensureBalance(&w)
         for pid in w.players.dict.keys { w.players[pid]!.stats = PlayerStats(); w.players[pid]!.fitness = 100 }
         Development.trimSquads(&w)
         TransferEngine.ensureBalance(&w)
@@ -214,7 +217,11 @@ enum GameEngine {
     static func tick(_ w: inout World) -> DayStop {
         if w.phase == .dismissed { return .dismissed }
         if let f = w.todaysUserFixture() { return .userMatch(f.id) }
-        return finishDay(&w)
+        let mark = w.nextMessageId - 1
+        let stop = finishDay(&w)
+        // Stop only for urgent mail that arrived today; an older unread offer shouldn't halt every following day.
+        if stop == .attention && !Inbox.needsAttention(w, newerThan: mark) { return .none }
+        return stop
     }
 
     /// Plays all other fixtures today and rolls the date forward.

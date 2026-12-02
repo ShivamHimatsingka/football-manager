@@ -265,6 +265,7 @@ struct SettingsView: View {
                 Text(w.simDetail.blurb).font(.caption).foregroundStyle(.secondary)
                 Picker("Autosave", selection: $store.settings.autosaveDays) { Text("Off").tag(0); Text("Every 3 days").tag(3); Text("Weekly").tag(7); Text("Monthly").tag(30) }
             }
+            AssetsSection()
             Section("Career saves") {
                 HStack { Button("Save now") { store.save(auto: false); saves = SaveManager.list() }; Button("Save as new career copy") {
                     var copy = w; copy.careerId = UUID().uuidString; copy.careerName = w.careerName + " (copy)"
@@ -277,6 +278,35 @@ struct SettingsView: View {
     }
 }
 
+
+/// Settings section for downloading real player portraits and club crests.
+struct AssetsSection: View {
+    @ObservedObject var dl = AssetDownloader.shared
+    var body: some View {
+        let c = dl.coverage
+        Section {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Player photos: \(Fmt.grouped(c.photos)) of \(Fmt.grouped(c.photoTotal))")
+                    Text("Club crests: \(Fmt.grouped(c.crests)) of \(Fmt.grouped(c.crestTotal))")
+                }
+                Spacer()
+                if dl.running { Button("Stop") { dl.cancel() } }
+                else { Button(c.photos >= c.photoTotal && c.crests >= c.crestTotal && c.photoTotal > 0 ? "Check again" : "Download missing") { dl.start() }.buttonStyle(.borderedProminent).tint(Theme.accent) }
+            }
+            if dl.running {
+                ProgressView(value: Double(dl.done), total: Double(max(1, dl.total))) {
+                    Text(dl.total == 0 ? "Preparing…" : "\(Fmt.grouped(dl.done)) of \(Fmt.grouped(dl.total)) downloaded\(dl.failed > 0 ? " (\(dl.failed) unavailable)" : "")").font(.caption)
+                }
+            } else if dl.total > 0 {
+                Text("Last run: \(Fmt.grouped(dl.done - dl.failed)) downloaded\(dl.failed > 0 ? ", \(dl.failed) unavailable" : "").").font(.caption).foregroundStyle(.secondary)
+            }
+        } header: { Text("Photos & crests") } footer: {
+            Text("Real-clubs mode shows Transfermarkt portraits and crests when they are on this Mac (about 250 MB for everyone, best-rated players first). You can keep playing while it downloads. Private use only.").font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { dl.refreshCoverage() }
+    }
+}
 
 enum KeyDates {
     static func upcoming(_ w: World) -> [(GameDate, String, String)] {

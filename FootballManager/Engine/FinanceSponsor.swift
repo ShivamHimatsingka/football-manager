@@ -166,14 +166,19 @@ enum SponsorEngine {
                             expires: w.date.adding(days: 45), maxAnnual: maxA, preferredYears: years, isRenewal: renewal, note: renewal ? "Renewal offer from your current partner." : "")
     }
 
-    static func sign(_ w: inout World, _ o: SponsorOffer, years: Int? = nil, annual: Int? = nil) {
+    static func sign(_ w: inout World, _ o: SponsorOffer, years: Int? = nil, annual: Int? = nil, rename: Bool = false) {
         let y = years ?? o.years
         let id = w.nextDealId; w.nextDealId += 1
         let deal = SponsorDeal(id: id, clubId: o.clubId, slot: o.slot, sponsor: o.sponsor, annual: annual ?? o.annual, start: w.date, end: w.date.adding(days: y * 365),
                                signingBonus: o.signingBonus, bonuses: o.bonuses, conditions: o.conditions)
         w.deals.append(deal)
         Fin.post(&w, o.clubId, .sponsorship, o.signingBonus, "Signing bonus – \(o.sponsor)")
-        if o.slot == .stadium && o.clubId >= 0 { w.clubs[o.clubId]?.stadiumName = o.sponsor + " Stadium" }
+        // Only a naming-rights deal the manager signs renames the ground; it gets its own name back when the deal ends.
+        if rename && o.slot == .stadium && o.clubId >= 0, var c = w.clubs[o.clubId] {
+            if c.homeGround == nil { c.homeGround = c.stadiumName }
+            c.stadiumName = o.sponsor + " Stadium"
+            w.clubs[o.clubId] = c
+        }
     }
 
     static func seedAllDeals(_ w: inout World) {
@@ -216,7 +221,7 @@ enum SponsorEngine {
         guard let o = w.sponsorOffers.first(where: { $0.id == offerId }) else { return }
         // replace existing deal in single-slot categories
         if o.slot != .secondary { w.deals.removeAll { $0.clubId == o.clubId && $0.slot == o.slot } }
-        sign(&w, o)
+        sign(&w, o, rename: true)
         w.sponsorOffers.removeAll { $0.id == offerId }
         Inbox.resolve(&w, action: .sponsorOffer(offerId))
     }
@@ -255,6 +260,16 @@ enum SponsorEngine {
         let expired = w.deals.filter { $0.end < w.date && $0.clubId == w.userClubId }
         for d in expired { Inbox.send(&w, .sponsor, d.sponsor, "Contract expired", "Your \(d.slot.rawValue.lowercased()) agreement with \(d.sponsor) has expired.") }
         w.deals.removeAll { $0.end < w.date }
+        restoreGrounds(&w)
+    }
+
+    /// Gives a club its ground's own name back once no naming-rights deal is running.
+    static func restoreGrounds(_ w: inout World) {
+        for c in w.clubs.all where c.homeGround != nil {
+            if !w.deals.contains(where: { $0.clubId == c.id && $0.slot == .stadium && c.stadiumName.hasPrefix($0.sponsor) }) {
+                w.clubs[c.id]!.stadiumName = c.homeGround!; w.clubs[c.id]!.homeGround = nil
+            }
+        }
     }
 
     static func seasonEndBonuses(_ w: inout World, pos: [Int: Int], promoted: Set<Int>, relegatedSet: Set<Int>, wins: [Int: Int], points: [Int: Int]) {

@@ -13,7 +13,7 @@ struct HomeView: View {
                     CrestView(club: c, size: 64)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(c.name).font(.system(size: 28, weight: .bold))
-                        Text("\(c.stadiumName) • \(Fmt.grouped(c.capacity)) seats • est. \(c.founded)").foregroundStyle(.secondary)
+                        Text("\(c.stadiumName) • \(Fmt.grouped(c.capacity)) seats • est. \(String(c.founded))").foregroundStyle(.secondary)
                         HStack { Pill(text: "DIVISION \(c.division)", color: Theme.accent); Pill(text: "\(pos)\(BoardEngine.ordinal(pos)) • \(row.points) pts", color: Theme.gold); Pill(text: c.style.rawValue) }
                     }
                     Spacer()

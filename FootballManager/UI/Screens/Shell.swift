@@ -1,8 +1,21 @@
 import SwiftUI
 
+/// Title-screen button that stays readable on the dark pitch background, focused window or not.
+struct MenuButtonStyle: ButtonStyle {
+    var prominent: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: 240).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 9).fill(prominent ? Theme.accent : Color.white.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(prominent ? 0 : 0.25)))
+            .opacity(configuration.isPressed ? 0.75 : 1).contentShape(Rectangle())
+    }
+}
+
 struct MainMenuView: View {
     @EnvironmentObject var store: GameStore
     @State private var mode = 0   // 0 menu, 1 new, 2 load
+    @State private var showAssets = false
     var body: some View {
         switch mode {
         case 1: NewCareerView(back: { mode = 0 })
@@ -14,12 +27,28 @@ struct MainMenuView: View {
                     Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(width: 128, height: 128).shadow(color: .black.opacity(0.5), radius: 12, y: 6)
                     Text("FOOTBALL MANAGER").font(.system(size: 38, weight: .heavy)).tracking(4).foregroundStyle(.white)
                     Text("Build a club. Win the league.").foregroundStyle(.white.opacity(0.65))
+                    let saves = SaveManager.list()
                     VStack(spacing: 10) {
-                        Button { mode = 1 } label: { Label("New Career", systemImage: "plus.circle.fill").frame(width: 220) }.buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.accent)
-                        Button { mode = 2 } label: { Label("Load Career", systemImage: "folder.fill").frame(width: 220) }.buttonStyle(.bordered).controlSize(.large)
-                            .disabled(SaveManager.list().isEmpty)
+                        if let last = saves.first {
+                            Button { store.load(last) } label: {
+                                VStack(spacing: 2) {
+                                    Label("Continue", systemImage: "play.fill")
+                                    Text("\(last.clubName) • \(Fmt.date(last.date))").font(.caption).opacity(0.8)
+                                }
+                            }.buttonStyle(MenuButtonStyle(prominent: true)).keyboardShortcut(.defaultAction)
+                        }
+                        Button { mode = 1 } label: { Label("New Career", systemImage: "plus.circle.fill") }.buttonStyle(MenuButtonStyle(prominent: saves.isEmpty))
+                        Button { mode = 2 } label: { Label("Load Career", systemImage: "folder.fill") }.buttonStyle(MenuButtonStyle(prominent: false))
+                            .disabled(saves.isEmpty).opacity(saves.isEmpty ? 0.4 : 1)
+                        Button { showAssets = true } label: { Label("Photos & crests", systemImage: "photo.on.rectangle") }.buttonStyle(MenuButtonStyle(prominent: false))
                     }.padding(.top, 14)
                 }
+            }
+            .sheet(isPresented: $showAssets) {
+                VStack(alignment: .trailing) {
+                    Form { AssetsSection() }.formStyle(.grouped)
+                    Button("Done") { showAssets = false }.keyboardShortcut(.defaultAction).padding()
+                }.frame(width: 520, height: 300)
             }
         }
     }
@@ -74,12 +103,14 @@ struct NewCareerView: View {
                 Form {
                     TextField("Career name", text: $careerName)
                     TextField("Manager name", text: $manager)
-                    Toggle("Real clubs & players (June 2026 squads)", isOn: $realMode).onChange(of: realMode) { _, _ in regenerate() }
+                    Toggle("Real clubs & players (2026/27 squads)", isOn: $realMode).onChange(of: realMode) { _, _ in regenerate() }
                     if realMode { Picker("League", selection: $country) { ForEach(RealWorld.countries, id: \.self) { Text("\(RealWorld.leagueName($0, 1)) + \(RealWorld.leagueName($0, 2))").tag($0) } }.onChange(of: country) { _, _ in regenerate() } }
-                    Picker("Starting season", selection: $season) { ForEach(2024...2032, id: \.self) { Text(Fmt.season($0)).tag($0) } }
-                    Stepper("Clubs per division: \(perDiv)", value: $perDiv, in: 8...20, step: 2)
+                    if !realMode {
+                        Picker("Starting season", selection: $season) { ForEach(2024...2032, id: \.self) { Text(Fmt.season($0)).tag($0) } }
+                        Stepper("Clubs per division: \(perDiv)", value: $perDiv, in: 8...20, step: 2)
+                    }
                     Picker("Difficulty", selection: $difficulty) { ForEach(Difficulty.allCases) { Text($0.rawValue).tag($0) } }
-                    HStack { Text("World seed \(seed)").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Re-roll") { seed = UInt64.random(in: 1...999_999); regenerate() } }
+                    HStack { Text("World seed \(String(seed))").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Re-roll") { seed = UInt64.random(in: 1...999_999); regenerate() } }
                     Button("Generate World") { regenerate() }
                 }.formStyle(.grouped).frame(width: 330)
                 Spacer()
@@ -135,7 +166,7 @@ struct NewCareerView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         CrestView(club: c, size: 56)
-                        VStack(alignment: .leading) { Text(c.name).font(.title2.bold()); Text("\(c.city) • founded \(c.founded)").foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text(c.name).font(.title2.bold()); Text("\(c.city) • founded \(String(c.founded))").foregroundStyle(.secondary) }
                     }
                     Text(c.identity).font(.callout).foregroundStyle(.secondary)
                     Panel(title: "Overview") {
@@ -217,9 +248,16 @@ struct GameShell: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .sheet(isPresented: Binding(get: { store.liveMatch != nil }, set: { _ in })) {
-            if let lm = store.liveMatch { MatchFlowView(match: lm).environmentObject(store).frame(minWidth: 1020, minHeight: 700).interactiveDismissDisabled() }
+        .overlay {
+            // The match takes the whole window, so nothing is clipped however small the window is.
+            if let lm = store.liveMatch {
+                MatchFlowView(match: lm).environmentObject(store)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: store.liveMatch == nil)
         .sheet(isPresented: Binding(get: { store.openPlayerId != nil }, set: { if !$0 { store.openPlayerId = nil } })) {
             if let id = store.openPlayerId { PlayerDetailView(playerId: id).environmentObject(store).frame(minWidth: 760, minHeight: 600) }
         }

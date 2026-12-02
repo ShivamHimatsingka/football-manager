@@ -241,6 +241,8 @@ struct Club: Codable, Identifiable {
     var colorB: Int
     var crestStyle: Int
     var country: String? = nil
+    /// The ground's own name while a naming-rights deal has renamed it.
+    var homeGround: String? = nil
     var division: Int            // 1, 2 = the user's league pyramid; 3 = clubs abroad (traded with, not simulated)
     var reputation: Int
     var fanbase: Int

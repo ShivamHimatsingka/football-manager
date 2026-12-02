@@ -22,6 +22,9 @@ enum Inbox {
     static func needsAttention(_ w: World) -> Bool {
         w.messages.contains { !$0.read && $0.urgent && !$0.resolved }
     }
+    static func needsAttention(_ w: World, newerThan id: Int) -> Bool {
+        w.messages.contains { $0.id > id && !$0.read && $0.urgent && !$0.resolved }
+    }
 }
 
 enum News {

@@ -103,7 +103,7 @@ struct MatchFlowView: View {
             }
         }
         .sheet(isPresented: $showTactics, onDismiss: { match.rebuild() }) {
-            VStack { HStack { Text("Match tactics & lineup").font(.title2.bold()); Spacer(); Button("Done") { showTactics = false }.buttonStyle(.borderedProminent) }.padding(); TacticsEditor().environmentObject(store).padding(.horizontal) }.frame(minWidth: 1000, minHeight: 700)
+            VStack { HStack { Text("Match tactics & lineup").font(.title2.bold()); Spacer(); Button("Done") { showTactics = false }.buttonStyle(.borderedProminent) }.padding(); TacticsEditor().environmentObject(store).padding(.horizontal) }.frame(minWidth: 1000, minHeight: 620)
         }
     }
 
@@ -134,7 +134,7 @@ struct MatchFlowView: View {
                 let opp = fixture.home == uid ? fixture.away : fixture.home
                 Panel(title: "Match preview") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Squad strength: \(w.teamRating(uid)) vs \(w.teamRating(opp)) • opposition form: \(w.club(opp).form.suffix(5).joined(separator: " ")) • managed by \(w.club(opp).manager.name); they usually play \(w.club(opp).manager.preferredFormation.rawValue).")
+                        Text("Squad strength: \(w.teamRating(uid)) vs \(w.teamRating(opp)) • opposition form: \(w.club(opp).form.isEmpty ? "no games yet" : w.club(opp).form.suffix(5).joined(separator: " ")) • managed by \(w.club(opp).manager.name); they usually play \(w.club(opp).manager.preferredFormation.rawValue).")
                         if let t = w.club(uid).lineup.compactMap({ w.players[$0] }).first(where: { !$0.isAvailable(w.date) }) { Text("⚠︎ \(t.name) is not available – lineup was adjusted automatically.").foregroundStyle(Theme.warn) }
                         Text("Assistant: \(e.home.chemistry > 70 || e.away.chemistry > 70 ? "Our team spirit is good." : "We're still gelling as a unit.")").foregroundStyle(.secondary)
                     }

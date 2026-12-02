@@ -153,12 +153,14 @@ enum TransferEngine {
         let rid = w.transfers.count + 1
         w.transfers.append(TransferRecord(id: rid, date: w.date, season: w.season, playerId: p.id, playerName: p.name, from: seller, to: buyer, fromName: fromName, toName: toName, fee: o.fee, kind: o.kind, overall: p.overall))
         if w.transfers.count > 800 { w.transfers.removeFirst(100) }
+        // Headlines: deals touching the manager's own country, plus big moves anywhere. Small deals between foreign clubs stay out of the feed.
+        let homeDeal = w.club(buyer).division <= 2 || w.club(seller).division <= 2
         if o.kind == .transfer {
             w.records.consider(key: "fee", title: "Record transfer fee", value: o.fee, text: "\(p.name): \(fromName) → \(toName)", season: w.season)
-            if o.fee >= 2_000_000 || buyer == w.userClubId || seller == w.userClubId {
+            if buyer == w.userClubId || seller == w.userClubId || o.fee >= 15_000_000 || p.overall >= 80 || (homeDeal && o.fee >= 2_000_000) {
                 News.post(&w, .transfer, "\(toName) sign \(p.name) from \(fromName) for \(Fmt.money(o.fee))", "\(p.name) (\(p.age(on: w.date)), \(p.position.rawValue), \(p.overall)) completes a move to \(toName).", [buyer, seller], importance: o.fee > 10_000_000 ? 3 : 2)
             }
-        } else {
+        } else if homeDeal || p.overall >= 78 {
             News.post(&w, .transfer, "\(toName) borrow \(p.name) from \(fromName)", "\(p.name) joins on loan until \(Fmt.date(o.loanEnd ?? w.date)).", [buyer, seller])
         }
         if buyer == w.userClubId || seller == w.userClubId {
@@ -220,7 +222,7 @@ enum TransferEngine {
         let fee = Int(Double(p.value) * w.rng.range(0.8, 1.2) / 1000) * 1000
         let oid = w.newOfferId()
         w.transferOffers.append(TransferOffer(id: oid, playerId: p.id, buyer: b.id, seller: uid, kind: .transfer, fee: fee, status: .pending, created: w.date, respondBy: w.date.adding(days: 7), fromAI: true))
-        Inbox.send(&w, .transfer, b.name, "Offer for \(p.name)", "\(b.name) have made a bid of \(Fmt.money(fee)) for \(p.name) (value \(Fmt.money(p.value))). You can accept, reject or counter.", action: .transferOffer(oid), urgent: true)
+        Inbox.send(&w, .transfer, b.name, "Offer for \(p.name)", "\(b.name) have made a bid of \(Fmt.money(fee)) for \(p.name) (value \(Fmt.money(p.value))).\n\n\(p.name): \(p.age(on: w.date)), \(p.position.rawValue), rated \(p.overall) (potential \(p.potential)), \(p.role.rawValue.lowercased()), contract until June \(p.contractEnd).\n\nYou can accept, reject or counter.", action: .transferOffer(oid), urgent: true)
     }
 
     enum UserReply { case accept, reject, counter(Int) }
@@ -307,7 +309,9 @@ enum TransferEngine {
     static func aiBuy(_ w: inout World, _ cid: Int, pool: [Line: [Player]], lines: [Int: [Line: Int]], squads: inout [Int: [Player]]) {
         let c = w.club(cid)
         let squad = squads[cid] ?? []
-        guard squad.count < 38 else { return }
+        // Academy players don't count against the squad cap, or clubs with big youth set-ups never buy.
+        let seniors = squad.filter { $0.level != .youth }.count
+        guard seniors < 34 else { return }
         // 1) what does the club need? a missing body in a line first, otherwise its weakest starting slot
         var need: Position?
         var worstGap = 999.0
@@ -328,7 +332,7 @@ enum TransferEngine {
             need = worstSlot >= 0 ? c.tactics.slots[worstSlot].pos : .CM
         }
         guard let pos = need else { return }
-        let squadBig = squad.count >= 32
+        let squadBig = seniors >= 30
         let budget = c.transferBudget
         guard budget > 100_000 || squad.count < 22 else { return }
         let wageRoom = c.wageBudget - squad.reduce(0) { $0 + $1.wage }
@@ -351,7 +355,8 @@ enum TransferEngine {
             guard let seller = w.clubs[p.clubId] else { continue }
             if seller.reputation > c.reputation + 25 && !p.transferListed { continue }
             // sellers keep a workable squad
-            let sellerLine = lines[p.clubId]?[p.position.line] ?? 0
+            // live count (squads are refreshed after every deal), not the 3-day snapshot, so a club can't sell three keepers in a row
+            let sellerLine = squads[p.clubId].map { sq in sq.filter { $0.level != .youth && $0.position.line == p.position.line }.count } ?? (lines[p.clubId]?[p.position.line] ?? 0)
             if sellerLine <= (lineMinimum[p.position.line] ?? 3) { continue }
             if p.role == .keyPlayer && !p.transferListed && w.rng.chance(0.7) { continue }
             var sc = fit - worstGap - Double(price) / Double(max(budget, 1)) * 3

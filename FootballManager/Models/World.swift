@@ -295,6 +295,15 @@ struct World: Codable {
         Array(fixtures.filter { !$0.played && $0.involves(clubId) }.sorted { $0.date < $1.date }.prefix(count))
     }
     func report(for fixtureId: Int) -> MatchReport? { reports.first { $0.id == fixtureId } }
+    /// Every club's team rating from one pass over the players (teamRating(_:) scans them all for each club).
+    func teamRatings() -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        for (id, sq) in allSquads() {
+            let top = sq.filter { $0.level != .youth }.prefix(14).map { $0.overall }
+            out[id] = top.isEmpty ? 40 : top.reduce(0, +) / top.count
+        }
+        return out
+    }
     func teamRating(_ clubId: Int) -> Int {
         let top = squad(of: clubId).filter { $0.level != .youth }.prefix(14).map { $0.overall }
         guard !top.isEmpty else { return 40 }

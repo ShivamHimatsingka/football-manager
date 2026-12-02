@@ -200,7 +200,7 @@ struct ClubView: View {
         let w = store.w, c = w.userClub
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 14) { CrestView(club: c, size: 56); VStack(alignment: .leading) { Text(c.name).font(.title.bold()); Text("\(c.city) • founded \(c.founded) • \(c.identity)").foregroundStyle(.secondary) } }
+                HStack(spacing: 14) { CrestView(club: c, size: 56); VStack(alignment: .leading) { Text(c.name).font(.title.bold()); Text("\(c.city) • founded \(String(c.founded)) • \(c.identity)").foregroundStyle(.secondary) } }
                 HStack(alignment: .top, spacing: 12) {
                     Panel(title: "Identity & profile") {
                         VStack(alignment: .leading, spacing: 8) {

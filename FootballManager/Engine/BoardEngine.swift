@@ -4,15 +4,18 @@ enum BoardEngine {
     static func relegationSlots(_ n: Int) -> Int { n >= 14 ? 3 : (n >= 8 ? 2 : 1) }
     static func promotionSlots(_ n: Int) -> Int { relegationSlots(n) }
 
-    static func expectedRank(_ w: World, _ clubId: Int) -> Int {
+    /// Pass `ratings` (from World.teamRatings()) when ranking many clubs: without it every rival's squad is rescanned.
+    static func expectedRank(_ w: World, _ clubId: Int, ratings: [Int: Int]? = nil) -> Int {
         let d = w.club(clubId).division
-        let ranked = w.clubIds(inDivision: d).sorted { (w.club($0).reputation + w.teamRating($0)) > (w.club($1).reputation + w.teamRating($1)) }
+        let ids = w.clubIds(inDivision: d)
+        let score = Dictionary(uniqueKeysWithValues: ids.map { ($0, w.club($0).reputation + (ratings?[$0] ?? w.teamRating($0))) })
+        let ranked = ids.sorted { score[$0]! > score[$1]! }
         return (ranked.firstIndex(of: clubId) ?? 0) + 1
     }
 
-    static func setObjectives(_ w: inout World, clubId: Int) {
+    static func setObjectives(_ w: inout World, clubId: Int, ratings: [Int: Int]? = nil) {
         let n = w.size(of: w.club(clubId).division)
-        let r = expectedRank(w, clubId)
+        let r = expectedRank(w, clubId, ratings: ratings)
         let c = w.club(clubId)
         var objs: [Objective] = []
         func add(_ k: ObjectiveKind, _ t: Int, _ text: String, imp: Bool = true) {
@@ -192,11 +195,13 @@ enum BoardEngine {
 
     /// AI boards sack managers after sustained underperformance.
     static func aiMonthly(_ w: inout World) {
+        var ratings: [Int: Int]?
         for c in w.clubs.all where c.id != w.userClubId {
             let played = w.fixtures.filter { $0.played && $0.isLeague && $0.involves(c.id) }.count
             guard played >= 8, w.date - c.manager.since > 120 else { continue }
             let pos = w.position(of: c.id)
-            let exp = expectedRank(w, c.id)
+            if ratings == nil { ratings = w.teamRatings() }
+            let exp = expectedRank(w, c.id, ratings: ratings)
             if pos - exp >= 6 && w.rng.chance(0.35) {
                 let old = c.manager.name
                 let nm = newManager(&w, rep: c.reputation)

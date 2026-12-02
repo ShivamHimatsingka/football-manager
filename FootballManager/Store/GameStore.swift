@@ -29,7 +29,7 @@ struct AppSettings: Codable {
 
 @MainActor
 final class GameStore: ObservableObject {
-    @Published var world: World?
+    @Published var world: World? { didSet { if !applyingBatch { worldVersion &+= 1 } } }
     @Published var selection: SidebarItem = .home
     @Published var isAdvancing = false
     @Published var liveMatch: LiveMatch?
@@ -62,17 +62,17 @@ final class GameStore: ObservableObject {
         WorldGenerator.startCareer(&nw, clubId: clubId)
         world = nw
         selection = .home
-        save(auto: false)
+        save(auto: false, quiet: true)
     }
     func load(_ meta: SaveMeta) {
-        do { world = try SaveManager.load(id: meta.id); selection = .home; lastSaved = meta.savedAt } catch { saveError = error.localizedDescription }
+        do { var lw = try SaveManager.load(id: meta.id); RealWorld.repairGrounds(&lw); world = lw; selection = .home; lastSaved = meta.savedAt } catch { saveError = error.localizedDescription }
     }
-    func save(auto: Bool) {
+    func save(auto: Bool, quiet: Bool = false) {
         guard let w = world else { return }
-        do { try SaveManager.save(w, auto: auto); lastSaved = Date(); if !auto { notice = "Game saved." } }
+        do { try SaveManager.save(w, auto: auto); lastSaved = Date(); if !auto && !quiet { notice = "Game saved." } }
         catch { saveError = "Could not save: \(error.localizedDescription)" }
     }
-    func quitToMenu() { pause(); save(auto: false); world = nil; liveMatch = nil }
+    func quitToMenu() { pause(); save(auto: false, quiet: true); world = nil; liveMatch = nil }
 
     // MARK: time
     func pause() { advanceTask?.cancel(); advanceTask = nil; isAdvancing = false }
@@ -80,33 +80,49 @@ final class GameStore: ObservableObject {
     private func maybeAutosave() {
         guard let w = world, settings.autosaveDays > 0, w.daysSinceAutosave >= settings.autosaveDays else { return }
         world!.daysSinceAutosave = 0
-        save(auto: true)
+        let snapshot = world!
+        // Encoding a whole world takes a moment, so autosave writes in the background.
+        Task.detached(priority: .utility) {
+            do { try SaveManager.save(snapshot, auto: true); await MainActor.run { self.lastSaved = Date() } }
+            catch { await MainActor.run { self.saveError = "Could not autosave: \(error.localizedDescription)" } }
+        }
     }
 
+    /// Bumped whenever the world changes outside the day loop, so a background batch never overwrites the manager's own changes.
+    private var worldVersion = 0
+    private var applyingBatch = false
+
     /// Run days until `stop` returns true. Stops for the user's match, dismissal or urgent mail.
+    /// Days are simulated off the main thread so the window stays responsive.
     private func run(maxDays: Int, until: @escaping (World) -> Bool) {
         guard world != nil, !isAdvancing, liveMatch == nil else { return }
         isAdvancing = true
         advanceTask = Task { [weak self] in
             guard let self else { return }
             var days = 0
-            while !Task.isCancelled && days < maxDays {
-                var stopResult: DayStop = .none
-                var local = self.world!
-                var batch = 0
-                while batch < 3 && days < maxDays {
-                    stopResult = GameEngine.tick(&local)
-                    days += 1; batch += 1
-                    if stopResult != .none || until(local) { break }
-                }
-                self.world = local
+            while !Task.isCancelled && days < maxDays, let start = self.world {
+                let version = self.worldVersion
+                let left = maxDays - days
+                let (local, stopResult, n, reached) = await Task.detached(priority: .userInitiated) { () -> (World, DayStop, Int, Bool) in
+                    var l = start; var stop = DayStop.none; var n = 0; var reached = false
+                    let t0 = Date()
+                    // Publish at least every ~quarter second so the date and inbox visibly move.
+                    while n < left && Date().timeIntervalSince(t0) < 0.25 {
+                        stop = GameEngine.tick(&l); n += 1
+                        if stop != .none { break }
+                        if until(l) { reached = true; break }
+                    }
+                    return (l, stop, n, reached)
+                }.value
+                if Task.isCancelled { break }
+                // The manager changed something while the batch ran: redo those days from their version of the world.
+                if version != self.worldVersion { continue }
+                self.applyingBatch = true; self.world = local; self.applyingBatch = false
+                days += n
                 if case .userMatch(let id) = stopResult { self.prepareMatch(id); break }
-                if stopResult == .dismissed || stopResult == .attention { break }
-                if until(local) { break }
-                await Task.yield()
+                if stopResult == .dismissed || stopResult == .attention || reached { break }
             }
-            self.maybeAutosave()
-            self.isAdvancing = false
+            if !Task.isCancelled { self.maybeAutosave(); self.isAdvancing = false }
         }
     }
 

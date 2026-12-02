@@ -2,30 +2,25 @@
 
 # Football Manager
 
-A native macOS football management game (SwiftUI). Real clubs from 33 leagues in 23 countries: ten playable countries with two divisions each (England, Spain, Germany, Italy, France, Netherlands, Portugal, Scotland, Belgium, Turkey) plus 13 more top flights as a transfer market, a domestic cup with real derbies,, a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
+A native macOS football management game (SwiftUI). Real clubs from 33 leagues in 23 countries: ten playable countries with two divisions each (England, Spain, Germany, Italy, France, Netherlands, Portugal, Scotland, Belgium, Turkey) plus 13 more top flights as a transfer market, a domestic cup with real derbies, a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
 
 ![Competitions](Screenshots/R_Competitions.png)
 ![Live match](Screenshots/R_Match2D.png)
 
 ## Install (macOS 14 Sonoma or newer)
 
-1. Download **FootballManager-0.0.17-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.18-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into **Applications**.
 3. The app is ad-hoc signed (not notarised). First launch: **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
    xattr -dr com.apple.quarantine /Applications/FootballManager.app
    ```
-4. *(Optional)* download player photos and club crests (about 20 MB, needs Python 3 and internet):
-   ```bash
-   git clone <this repo> && cd football-manager
-   python3 tools/fetch_assets.py
-   ```
-   They go to `~/Library/Application Support/FootballManager/{Photos,Logos}`. Without them the game shows drawn avatars and crests.
+4. *(Optional)* player photos and club crests: on the title screen press **Photos & crests → Download missing** (or **Settings → Photos & crests** during a career). It fetches about 250 MB, best-rated players first, and you can keep playing meanwhile; stop and resume any time. Files go to `~/Library/Application Support/FootballManager/{Photos,Logos}`. Without them the game draws avatars and crests. (`tools/fetch_assets.py` still works if you prefer a script.)
 
 ## Playing
 
 1. **New Career** → *Real clubs & players*, then pick a league pair (Premier League + Championship, La Liga + Segunda, Bundesliga + 2. Bundesliga, Serie A + Serie B, Ligue 1 + Ligue 2, Eredivisie, Primeira Liga, Scottish Premiership, Belgian Pro League or Süper Lig, each with its second tier). Your career starts on 1 June 2026 with the summer window open. All other clubs (including Brazil, Argentina, MLS, Saudi Pro League, Austria, Switzerland, Denmark, Greece, Poland, Czechia, Croatia, Norway, Sweden) are an active transfer market. Or a fictional world (8–20 clubs per division, any start season).
-2. **Continue** (⌘↩) advances to your next match, **1 Day** (⌘D), or **Go to…** a date. Pause ⌘. · Save ⌘S · sidebar sections ⌘1–⌘9. **Fixtures → Key dates** shows windows, deadlines and renewals.
+2. The title screen's **Continue** button resumes your most recent save. In a career, **Continue** (⌘↩) advances to your next match (stopping only when something new and urgent arrives, such as a bid for one of your players), **1 Day** (⌘D), or **Go to…** a date. Pause ⌘. · Save ⌘S · sidebar sections ⌘1–⌘9. **Fixtures → Key dates** shows windows, deadlines and renewals.
 3. **Matchday:** preview, team talk, then watch (2D pitch with live commentary, stats, banners for cards/subs/injuries) or quick-sim. Change mentality, pressing, tempo and make substitutions any time; the game pauses at half-time. Press conference afterwards.
 4. **Tactics screen**
    - Pick from 12 preset formations on a visual picker, or press **Edit shape** and drag any position to build your own (tap a position to cycle its role). Higher positions attack more and defend less in the match engine.
@@ -42,7 +37,7 @@ A native macOS football management game (SwiftUI). Real clubs from 33 leagues in
 Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Older saves from earlier versions are upgraded automatically when loaded.
 
 ## What is real, and what isn't
-In *Real clubs* mode, **real** (from Transfermarkt, cross-checked against ESPN, Wikipedia/Wikidata and web searches): all 576 clubs and their 2026-27 league placement (full divisions), stadiums/capacities, players' names, birth dates, nationalities, **exact positions** (Centre-Back, Left Winger, Defensive Midfield, ...), market values, photos and crests, the **head coach** of every club, and real **backroom staff** (assistants, goalkeeping/fitness coaches, scouts, physios, academy heads) plus owners/presidents.
+In *Real clubs* mode, **real** (from Transfermarkt, cross-checked against ESPN, Wikipedia/Wikidata and web searches): all 576 clubs and their 2026-27 league placement (full divisions), stadiums and current capacities (Transfermarkt's names, including sponsored ones such as the Gtech Community Stadium), players' names, birth dates, nationalities, **exact positions** (Centre-Back, Left Winger, Defensive Midfield, ...), market values, photos and crests, the **head coach** of every club, and real **backroom staff** (assistants, goalkeeping/fitness coaches, scouts, physios, academy heads) plus owners/presidents.
 **Estimated**: player ratings. No free source publishes real FIFA/FM-style ratings, so each rating is derived from the player's Transfermarkt market value (shifted for age and position), with a built-in list of ~250 well-known stars rated by hand. Treat ratings as informed estimates, not official values.
 **Generated placeholders**: sponsors, staff roles a club does not list, free-agent staff, in-season youth intakes, and labelled academy filler players where a squad is thin. Data is a snapshot taken in December 2026, so a few coaches/players reflect moves made after the 1 June 2026 start date. Clubs abroad only carry real players and have no staff. Crest colours of clubs without a hand-set kit are taken from their crest.
 For your own roster, add `~/Library/Application Support/FootballManager/Database/players.csv`:

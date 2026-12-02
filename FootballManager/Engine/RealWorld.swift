@@ -16,6 +16,16 @@ enum RealWorld {
         return try? JSONDecoder().decode(RWData.self, from: d)
     }
 
+    /// Saves from 0.0.17 and earlier let made-up sponsors rename every ground. Put the real names back.
+    static func repairGrounds(_ w: inout World) {
+        guard w.realMode, let data = load() else { return }
+        var real: [String: String] = [:]
+        for c in data.clubs where !c.stadium.isEmpty { real[c.name + "|" + (c.country ?? "")] = c.stadium; real[c.name] = real[c.name] ?? c.stadium }
+        for c in w.clubs.all where c.homeGround == nil {
+            if let name = real[c.name + "|" + (c.country ?? "")] ?? real[c.name], name != c.stadiumName { w.clubs[c.id]!.stadiumName = name }
+        }
+    }
+
     static var countries: [String] { ["England", "Spain", "Germany", "Italy", "France", "Netherlands", "Portugal", "Scotland", "Belgium", "Turkey"] }
     static func leagueName(_ country: String, _ tier: Int) -> String {
         switch (country, tier) {

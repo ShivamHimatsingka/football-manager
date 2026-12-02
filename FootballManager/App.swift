@@ -44,9 +44,20 @@ struct RootView: View {
             if store.hasWorld { GameShell() } else { MainMenuView() }
         }
         .onAppear { AppIcon.apply() }
-        .alert("Football Manager", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
-            Button("OK") { store.notice = nil }
-        } message: { Text(store.notice ?? "") }
+        .overlay(alignment: .top) {
+            // Short confirmations show as a toast that fades by itself instead of a modal alert.
+            if let n = store.notice {
+                Text(n).font(.callout.weight(.medium)).multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(Color.primary.opacity(0.1)))
+                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                    .padding(.top, 58).frame(maxWidth: 560)
+                    .onTapGesture { store.notice = nil }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: n) { try? await Task.sleep(for: .seconds(3.5)); if store.notice == n { store.notice = nil } }
+            }
+        }
+        .animation(.spring(duration: 0.3), value: store.notice)
         .alert("Save problem", isPresented: Binding(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } })) {
             Button("OK") { store.saveError = nil }
         } message: { Text(store.saveError ?? "") }

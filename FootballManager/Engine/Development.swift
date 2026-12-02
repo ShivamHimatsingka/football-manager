@@ -50,6 +50,8 @@ enum Development {
     static func monthly(_ w: inout World) {
         let date = w.date
         let uid = w.userClubId
+        // Competitive games the manager's club played in the month just gone: nobody moans about minutes in pre-season.
+        let userGames = w.fixtures.filter { $0.played && ($0.home == uid || $0.away == uid) && ($0.isLeague || $0.isCup) && $0.date.day > date.day - 31 }.count
         for id in w.players.dict.keys {
             guard var p = w.players[id], !p.retired else { continue }
             let age = p.age(on: date)
@@ -88,11 +90,11 @@ enum Development {
             p.recalc()
             p.value = Economy.marketValue(p, season: w.season, date: date)
             if p.clubId == uid {
-                let expected = p.role.expectedShare * 360
-                if Double(p.monthMinutes) < expected * 0.35 && p.role.expectedShare >= 0.5 && p.clubId == uid && !p.unhappy && p.personality != .loyal {
+                let expected = p.role.expectedShare * 90 * Double(userGames)
+                if userGames >= 3 && !p.isInjured(date) && Double(p.monthMinutes) < expected * 0.35 && p.role.expectedShare >= 0.5 && !p.unhappy && p.personality != .loyal {
                     p.unhappy = true
                     Inbox.send(&w, .complaint, p.name, "\(p.name) unhappy with playing time", "I was promised a bigger role, boss. I'm barely getting any minutes. Either play me or change my squad role.", action: .player(p.id))
-                } else if Double(p.monthMinutes) > expected * 0.7 { p.unhappy = false }
+                } else if userGames >= 3 && Double(p.monthMinutes) > expected * 0.7 { p.unhappy = false }
                 if p.contractEnd <= w.season + 1 && !p.wantsNewContract && date.month >= 8 {
                     p.wantsNewContract = true
                     Inbox.send(&w, .contract, "Club Secretary", "\(p.name): contract expiring", "\(p.name)'s contract expires on 30 June \(p.contractEnd). Open talks now or he'll leave on a free.", action: .renewContract(p.id))
