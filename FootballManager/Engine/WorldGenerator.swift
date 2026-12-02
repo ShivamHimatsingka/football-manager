@@ -109,6 +109,7 @@ enum WorldGenerator {
                    "Boss, I've reviewed the squad. Have a look at the Squad and Tactics screens, set your starting XI, and check the Training screen before the first friendly. Let me know if you need a hand.", urgent: false)
         News.post(&w, .club, "\(w.managerName) appointed as manager of \(club.name)", "\(club.name) have named \(w.managerName) as their new manager ahead of the \(Fmt.season(w.season)) campaign.", [clubId], importance: 2)
         AIManager.autoPickLineup(&w, clubId: clubId)
+        CupEngine.announceQualification(&w)
     }
 }
 

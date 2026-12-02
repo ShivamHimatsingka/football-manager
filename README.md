@@ -2,14 +2,14 @@
 
 # Football Manager
 
-A native macOS football management game (SwiftUI). Real clubs from 33 leagues in 23 countries: ten playable countries with two divisions each (England, Spain, Germany, Italy, France, Netherlands, Portugal, Scotland, Belgium, Turkey) plus 13 more top flights as a transfer market, a domestic cup with real derbies, a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
+A native macOS football management game (SwiftUI). Real clubs from 33 leagues in 23 countries: ten playable countries with two divisions each (England, Spain, Germany, Italy, France, Netherlands, Portugal, Scotland, Belgium, Turkey) plus 13 more top flights as a transfer market, a domestic cup, a 32-club continental Champions Cup, real derbies, a full season calendar, a minute-by-minute match engine with a live 2D match view, transfers, sponsorship negotiation, finances, board, staff, scouting, youth, training and multi-season careers with save/load.
 
 ![Competitions](Screenshots/R_Competitions.png)
 ![Live match](Screenshots/R_Match2D.png)
 
 ## Install (macOS 14 Sonoma or newer)
 
-1. Download **FootballManager-0.0.18-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
+1. Download **FootballManager-0.0.19-macOS.zip** from the [latest release](../../releases/latest) and unzip it.
 2. Drag **FootballManager.app** into **Applications**.
 3. The app is ad-hoc signed (not notarised). First launch: **right-click the app → Open → Open**. If macOS still blocks it:
    ```bash
@@ -29,12 +29,13 @@ A native macOS football management game (SwiftUI). Real clubs from 33 leagues in
    - Save custom shapes under *My formations*. Choose a **captain** and **penalty taker**. The **assistant manager** suggests an approach based on your next opponent.
 5. **Transfers, Finances, Sponsorships, Club:** bids with instalments/bonuses/loans, personal terms, budgets and charts, sponsor negotiation, ticket prices and facility upgrades.
 6. **Domestic cup** (FA Cup, Copa del Rey, DFB-Pokal, Coppa Italia, ...): every club in your two divisions, single-leg midweek ties, extra time and penalties, prize money and honours. **Real derbies** (Manchester, Merseyside, North London, Old Firm, Clásico, Der Klassiker, Derby della Madonnina, Le Classique, De Klassieker, ...) bring bigger crowds, fiercer matches and larger swings in morale, fan mood and board confidence. AI clubs start with their real tactical identities (Atlético's low block, Liverpool's press, Barcelona's possession).
-7. Your board judges results *and* finances. Succeed and bigger clubs send **job offers**; **History → Manager career** tracks your record.
+7. **Champions Cup:** in real-clubs mode, your league's top four (by strength in your first season, by final table after that) join Europe's best from the other countries (32 clubs, quotas per country) in a single-leg knockout: round of 32 in October, then December, February, April and a final at the end of May. Big crowds, €3M just for taking part, €2M × round for each win and €15M for the winners. The board sets qualified clubs a target for the run. **Competitions → Champions Cup** shows the bracket (the domestic cup has one too).
+8. Your board judges results *and* finances. Succeed and bigger clubs send **job offers**; **History → Manager career** tracks your record.
 
 **Decisions have consequences that scale with their size**: demoting your best player upsets him far more than a fringe player, selling a star hurts squad morale and fans, big tactical changes cost team chemistry, overpriced tickets cut attendance and fan mood.
 
 ### Saves and settings
-Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave). Older saves from earlier versions are upgraded automatically when loaded.
+Saves live in `~/Library/Application Support/FootballManager/Saves` (multiple careers + autosave; quitting the app also autosaves). Older saves from earlier versions are upgraded automatically when loaded.
 
 ## What is real, and what isn't
 In *Real clubs* mode, **real** (from Transfermarkt, cross-checked against ESPN, Wikipedia/Wikidata and web searches): all 576 clubs and their 2026-27 league placement (full divisions), stadiums and current capacities (Transfermarkt's names, including sponsored ones such as the Gtech Community Stadium), players' names, birth dates, nationalities, **exact positions** (Centre-Back, Left Winger, Defensive Midfield, ...), market values, photos and crests, the **head coach** of every club, and real **backroom staff** (assistants, goalkeeping/fitness coaches, scouts, physios, academy heads) plus owners/presidents.

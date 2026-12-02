@@ -148,7 +148,7 @@ enum MatchService {
         d *= Decisions.priceDemandFactor(h)
         if f.isFriendly { d *= 0.55 }
         if h.rivals.contains(a.id) { d *= 1.10 }
-        if f.isCup { d *= 0.9 }
+        if f.isCup { d *= f.isContinental ? 1.15 : 0.9 }   // European nights sell out; early domestic cup rounds don't
         return clamp(Int(d), 500, h.capacity)
     }
 

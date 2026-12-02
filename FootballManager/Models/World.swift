@@ -233,12 +233,16 @@ struct World: Codable {
     var realMode = false
     var homeCountry: String? = nil
     var cup: CupState? = nil
+    var continental: CupState? = nil
+    /// Last season's top four in the top division: next season's Champions Cup entrants.
+    var lastTopFour: [Int]? = nil
     var managerStats: ManagerStats? = nil
     var matchesPlayedByUserSeasonStart = 0
 
     // MARK: lookups
     func leagueName(_ d: Int) -> String {
         if d == 9 { return CupEngine.name(self) }
+        if d == 8 { return CupEngine.continentalName }
         if realMode, let c = homeCountry { return RealWorld.leagueName(c, d) }
         return "Division \(d)"
     }

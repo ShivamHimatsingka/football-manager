@@ -122,7 +122,7 @@ struct PlayerDetailView: View {
                         VStack(alignment: .trailing, spacing: 6) {
                             HStack(spacing: 16) {
                                 VStack { Text("OVERALL").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary); RatingBadge(value: ScoutingEngine.fuzz(p.overall, accuracy: acc, id: p.id, salt: 1)).scaleEffect(1.4) }
-                                VStack { Text("POTENTIAL").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary); RatingBadge(value: ScoutingEngine.fuzz(p.potential, accuracy: acc, id: p.id, salt: 2)).scaleEffect(1.4) }
+                                VStack { Text("POTENTIAL").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary); RatingBadge(value: ScoutingEngine.fuzzPotential(p, accuracy: acc)).scaleEffect(1.4) }
                             }
                             if acc < 0.95 { Text("Scouting accuracy \(Int(acc * 100))% – values are estimates").font(.caption2).foregroundStyle(Theme.warn) }
                         }.padding(.trailing, 10)

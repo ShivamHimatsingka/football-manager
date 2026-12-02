@@ -43,6 +43,16 @@ final class GameStore: ObservableObject {
     init() {
         if let d = UserDefaults.standard.data(forKey: "fm.settings"), let s = try? JSONDecoder().decode(AppSettings.self, from: d) { settings = s } else { settings = AppSettings() }
         applySettings()
+        // Quitting (⌘Q, logout, restart) writes an autosave so no progress is lost.
+        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveOnQuit() }
+        }
+    }
+    private var quitObserver: NSObjectProtocol?
+    func saveOnQuit() {
+        guard let w = world else { return }
+        advanceTask?.cancel()
+        try? SaveManager.save(w, auto: true)
     }
     func persistSettings() { if let d = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(d, forKey: "fm.settings") } }
     func applySettings() {
@@ -65,7 +75,7 @@ final class GameStore: ObservableObject {
         save(auto: false, quiet: true)
     }
     func load(_ meta: SaveMeta) {
-        do { var lw = try SaveManager.load(id: meta.id); RealWorld.repairGrounds(&lw); world = lw; selection = .home; lastSaved = meta.savedAt } catch { saveError = error.localizedDescription }
+        do { var lw = try SaveManager.load(id: meta.id); RealWorld.repairGrounds(&lw); CupEngine.addToOlderSave(&lw); world = lw; selection = .home; lastSaved = meta.savedAt } catch { saveError = error.localizedDescription }
     }
     func save(auto: Bool, quiet: Bool = false) {
         guard let w = world else { return }

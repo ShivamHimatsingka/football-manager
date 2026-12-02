@@ -556,13 +556,22 @@ enum ScoutingEngine {
         var h = UInt64(bitPattern: Int64(id &* 7919 &+ salt &* 104729))
         h = (h ^ (h >> 15)) &* 0x2545F4914F6CDD1D
         let r = Double(h % 1000) / 500.0 - 1.0
-        return clamp(value + Int((r * (1 - accuracy) * 14).rounded()), 1, 99)
+        return clamp(value + Int((r * (1 - accuracy) * 9).rounded()), 1, 99)
+    }
+    /// Scouted potential: moves with the scouted overall (same report), plus its own smaller error, and never below it.
+    static func fuzzPotential(_ p: Player, accuracy: Double) -> Int {
+        let o = fuzz(p.overall, accuracy: accuracy, id: p.id, salt: 1)
+        let own = fuzz(p.potential, accuracy: accuracy, id: p.id, salt: 2) - p.potential
+        return clamp(max(o, p.potential + (o - p.overall) + own / 2), 1, 99)
     }
 
     static func accuracy(_ w: World, _ playerId: Int) -> Double {
         guard let p = w.players[playerId] else { return 0 }
         if p.clubId == w.userClubId { return 1.0 }
-        return w.scouting.knowledge[playerId] ?? clamp(0.1 + Double(w.club(w.userClubId).scoutingLevel) * 0.015, 0.1, 0.4)
+        // Famous players are public knowledge: a €100M star is known almost exactly, a €1M squad player barely.
+        let fame = clamp((log10(Double(max(p.value, 1))) - 6.0) / 2.2, 0, 0.92)
+        let base = clamp(0.1 + Double(w.club(w.userClubId).scoutingLevel) * 0.015, 0.1, 0.4)
+        return max(w.scouting.knowledge[playerId] ?? base, fame, base)
     }
 
     /// Press speculation: a top player linked with a club that could plausibly afford him.
@@ -600,7 +609,7 @@ enum ScoutingEngine {
             for p in pool.prefix(Int(1 + Double(s.ability) / 7)) {
                 w.scouting.knowledge[p.id] = max(w.scouting.knowledge[p.id] ?? 0, acc)
                 let est = fuzz(p.overall, accuracy: acc, id: p.id, salt: 1)
-                let pot = fuzz(p.potential, accuracy: acc, id: p.id, salt: 2)
+                let pot = fuzzPotential(p, accuracy: acc)
                 let attrs = p.position == .GK ? Attr.keeping : p.position.weights.map { $0.0 }
                 let sorted = attrs.sorted { p.attrs[$0] > p.attrs[$1] }
                 let rid = w.scouting.nextId; w.scouting.nextId += 1

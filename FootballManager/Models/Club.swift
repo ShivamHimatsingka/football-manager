@@ -155,7 +155,7 @@ struct ManagerProfile: Codable {
     var since: GameDate
 }
 
-enum ObjectiveKind: String, Codable { case leaguePosition, promotion, avoidRelegation, winLeague, wageBudget, profit, youth }
+enum ObjectiveKind: String, Codable { case leaguePosition, promotion, avoidRelegation, winLeague, wageBudget, profit, youth, continental }
 enum ObjectiveStatus: String, Codable { case active, achieved, failed }
 
 struct Objective: Codable, Identifiable {

@@ -48,7 +48,7 @@ final class LiveMatch: ObservableObject {
                     if e.type == .goal || e.type == .penaltyGoal { self.store.beep(e.home == self.userIsHome ? "Glass" : "Basso"); extra = max(extra, 1.0) }
                     if e.type == .red { extra = max(extra, 0.7) }
                 }
-                if self.engine.minute == self.engine.firstHalfEnd && !self.engine.finished { self.phase = .halftime; self.paused = true }
+                if self.engine.minute == self.engine.firstHalfEnd && !self.engine.finished && !self.fast { self.phase = .halftime; self.paused = true }
                 if !self.fast {
                     let base = self.store.settings.simSpeed + extra * self.store.settings.commentarySpeed * 0.6
                     try? await Task.sleep(nanoseconds: UInt64(max(0.005, base) * 1_000_000_000))
@@ -118,7 +118,7 @@ struct MatchFlowView: View {
             }.frame(width: 160)
             Text(e.away.name).font(.title3.bold()).frame(width: 190, alignment: .trailing); CrestView(club: ac, size: 48)
             Spacer()
-            VStack(alignment: .trailing) { Text(fixture.isFriendly ? "Friendly" : (fixture.isCup ? "\(match.store.w.leagueName(9)) • \(CupEngine.roundName(fixture.round, total: match.store.w.cup?.totalRounds ?? 1))" : "\(match.store.w.leagueName(fixture.division)) • Round \(fixture.round)") + (match.store.w.isDerby(fixture.home, fixture.away) ? " • DERBY" : "")).font(.caption).foregroundStyle(.secondary); Text("\(hc.stadiumName) • \(Fmt.grouped(e.attendance))").font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .trailing) { Text(fixture.isFriendly ? "Friendly" : (fixture.isCup ? "\(match.store.w.leagueName(fixture.division)) • \(CupEngine.roundName(match.store.w, fixture))" : "\(match.store.w.leagueName(fixture.division)) • Round \(fixture.round)") + (match.store.w.isDerby(fixture.home, fixture.away) ? " • DERBY" : "")).font(.caption).foregroundStyle(.secondary); Text("\(hc.stadiumName) • \(Fmt.grouped(e.attendance))").font(.caption).foregroundStyle(.secondary) }
         }.padding(.horizontal, 20).padding(.vertical, 10).background(Theme.panel)
     }
     var fixture: Fixture { match.fixture }

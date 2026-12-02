@@ -128,7 +128,13 @@ extension SelfTest {
         WorldGenerator.startCareer(&w, clubId: 3)
         func t(_ name: String, _ f: () -> Void) -> Double { let s = Date(); f(); return Date().timeIntervalSince(s) }
         var acc: [String: Double] = [:]
-        for _ in 0..<45 {
+        let start = Dictionary(uniqueKeysWithValues: w.players.dict.values.map { ($0.id, $0.overall) })
+        for day in 0..<45 {
+            if day % 15 == 14 {
+                let ds = w.players.dict.values.compactMap { p in start[p.id].map { p.overall - $0 } }
+                let up = ds.filter { $0 >= 3 }.count
+                print("day \(day + 1): mean drift \(String(format: "%.2f", Double(ds.reduce(0, +)) / Double(max(1, ds.count)))), +3 or more: \(up), max \(ds.max() ?? 0)")
+            }
             acc["devDaily", default: 0] += t("d") { Development.daily(&w) }
             acc["userBids", default: 0] += t("b") { TransferEngine.processUserBids(&w) }
             acc["offers", default: 0] += t("o") { TransferEngine.generateOffersForUser(&w) }

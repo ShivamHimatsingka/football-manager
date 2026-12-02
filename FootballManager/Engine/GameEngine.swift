@@ -25,6 +25,7 @@ enum SeasonEngine {
             }
         }
         CupEngine.schedule(&w)
+        CupEngine.scheduleContinental(&w, qualifiers: w.lastTopFour, announce: w.userClubId >= 0 && w.lastTopFour != nil)
         // pre-season friendlies
         for week in 0..<(midSeason ? 0 : 2) {
             var ids = w.clubs.all.filter { $0.division <= 2 }.map { $0.id }
@@ -98,6 +99,7 @@ enum SeasonEngine {
         let n = w.clubsPerDivision
         let slots = BoardEngine.relegationSlots(n)
         let t1 = w.table(1), t2 = w.table(2)
+        w.lastTopFour = t1.prefix(4).map { $0.clubId }
         func snap(_ t: [TableRow]) -> [TableSnap] {
             t.enumerated().map { TableSnap(clubId: $1.clubId, clubName: w.clubName($1.clubId), pos: $0 + 1, played: $1.played, won: $1.won, drawn: $1.drawn, lost: $1.lost, gf: $1.gf, ga: $1.ga, points: $1.points) }
         }
@@ -298,6 +300,6 @@ enum GameEngine {
         let opp = f.home == uid ? f.away : f.home
         let o = w.club(opp)
         let pos = w.position(of: opp)
-        Inbox.send(&w, .preview, "Assistant Manager", "Preview: \(f.home == uid ? "v" : "at") \(o.name)", "\(f.isFriendly ? "Friendly" : (f.isCup ? w.leagueName(9) + " tie" : "League match"))\(w.isDerby(f.home, f.away) ? " (DERBY – the fans expect a win and tempers will run high)" : "") on \(Fmt.dateWithDay(f.date)). \(o.name) are \(f.isFriendly || f.isCup ? "" : "\(pos)\(BoardEngine.ordinal(pos)) in the table and ")strength \(w.teamRating(opp)) vs our \(w.teamRating(uid)). Recent form: \(o.form.suffix(5).joined()). They usually play \(o.manager.preferredFormation.rawValue).", action: .match(f.id))
+        Inbox.send(&w, .preview, "Assistant Manager", "Preview: \(f.home == uid ? "v" : "at") \(o.name)", "\(f.isFriendly ? "Friendly" : (f.isCup ? w.leagueName(f.division) + " tie" : "League match"))\(w.isDerby(f.home, f.away) ? " (DERBY – the fans expect a win and tempers will run high)" : "") on \(Fmt.dateWithDay(f.date)). \(o.name) are \(f.isFriendly || f.isCup ? "" : "\(pos)\(BoardEngine.ordinal(pos)) in the table and ")strength \(w.teamRating(opp)) vs our \(w.teamRating(uid)). Recent form: \(o.form.suffix(5).joined()). They usually play \(o.manager.preferredFormation.rawValue).", action: .match(f.id))
     }
 }

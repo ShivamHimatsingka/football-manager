@@ -174,10 +174,17 @@ final class RealWorldTests: XCTestCase {
         print("REAL WORLD:", w.clubs.count, "clubs,", real, "real players,", w.players.count - real, "generated fillers")
         WorldGenerator.startCareer(&w, clubId: 3)
         XCTAssertNotNil(w.cup, "a domestic cup is scheduled")
+        XCTAssertEqual(w.continental?.entrants?.count, 32, "the Champions Cup has 32 clubs")
+        XCTAssertEqual(w.continental?.entrants?.filter { w.club($0).division == 1 }.count, 4, "four clubs from the home league")
+        XCTAssertEqual(w.fixtures.filter { $0.isContinental }.count, 16, "16 first-round ties drawn")
         XCTAssertGreaterThan(w.clubs.all.filter { $0.rivals.count > 0 }.count, 20, "real derbies are loaded")
-        var n = 0, cupWinner: Int?
-        while w.season == 2026 && n < 500 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if let c = w.cup?.winner { cupWinner = c }; if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
+        var n = 0, cupWinner: Int?, ccWinner: Int?
+        while w.season == 2026 && n < 500 { n += 1; if let f = w.todaysUserFixture() { MatchService.simulate(&w, fixtureId: f.id) }; _ = GameEngine.finishDay(&w); if let c = w.cup?.winner { cupWinner = c }; if let c = w.continental?.winner { ccWinner = c }; if w.phase == .dismissed { BoardEngine.acceptJob(&w, clubId: w.dismissalOffers[0]) } }
         XCTAssertNotNil(cupWinner, "the cup produced a winner")
+        XCTAssertNotNil(ccWinner, "the Champions Cup produced a winner")
+        print("CHAMPIONS CUP winner:", ccWinner.map { w.clubName($0) } ?? "-")
+        XCTAssertEqual(w.continental?.entrants?.count, 32, "next season's Champions Cup is drawn")
+        XCTAssertTrue(w.continental!.entrants!.filter { w.club($0).division == 1 }.allSatisfy { (w.lastTopFour ?? []).contains($0) }, "home entrants are last season's top four")
         XCTAssertEqual(w.season, 2027)
         XCTAssertEqual(w.size(of: 1), n1); XCTAssertEqual(w.size(of: 2), n2)
         XCTAssertEqual(w.history[0].table2.count, n2)

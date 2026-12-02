@@ -40,7 +40,12 @@ struct CompetitionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack { ScreenHeader(title: "Competitions", subtitle: "\(Fmt.season(w.season)) • 3 points for a win • top \(BoardEngine.promotionSlots(w.clubsPerDivision)) of the \(w.leagueName(2)) promoted, bottom \(BoardEngine.relegationSlots(w.clubsPerDivision)) of the \(w.leagueName(1)) relegated"); Spacer()
-                    Picker("", selection: $div) { Text(w.leagueName(1)).tag(1); Text(w.leagueName(2)).tag(2) }.pickerStyle(.segmented).frame(width: 240) }
+                    Picker("", selection: $div) {
+                        Text(w.leagueName(1)).tag(1); Text(w.leagueName(2)).tag(2)
+                        if w.cup != nil { Text(w.leagueName(9)).tag(9) }
+                        if w.continental != nil { Text(CupEngine.continentalName).tag(8) }
+                    }.pickerStyle(.segmented).frame(width: 240 + (w.cup != nil ? 110 : 0) + (w.continental != nil ? 120 : 0)) }
+                if let kind = CupKind(code: div) { CupBracketView(kind: kind) } else {
                 HStack(alignment: .top, spacing: 12) {
                     Panel(title: "\(w.leagueName(div)) table") { LeagueTable(division: div) }.frame(maxWidth: .infinity)
                     VStack(spacing: 12) {
@@ -58,8 +63,66 @@ struct CompetitionsView: View {
                         Panel(title: "Prize money") { VStack(alignment: .leading, spacing: 3) { Text(div == 1 ? "Champions: \(Fmt.money(w.clubsPerDivision * 450_000 + 3_000_000))" : "Top spots earn promotion + bonus").font(.callout); Text("Broadcast revenue per club ≈ \(Fmt.money(Fin.annualBroadcast(w, w.userClub))) per year", ).font(.caption).foregroundStyle(.secondary) } }
                     }.frame(width: 300)
                 }
+                }
             }.padding(14)
         }
+    }
+}
+
+/// Knockout competition laid out round by round: every tie, its score (and penalties), the winner in bold, your club highlighted.
+struct CupBracketView: View {
+    @EnvironmentObject var store: GameStore
+    let kind: CupKind
+    var body: some View {
+        let w = store.w
+        if let st = CupEngine.state(w, kind) {
+            let ties = w.fixtures.filter { $0.division == kind.code }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    if let c = st.winner { Label("Winners: \(w.clubName(c))", systemImage: "trophy.fill").font(.headline).foregroundStyle(Theme.accent) }
+                    else { Text("Next: \(CupEngine.roundName(st.current, total: st.totalRounds)) on \(Fmt.dateWithDay(st.roundDates[min(st.current, st.roundDates.count) - 1]))").font(.headline) }
+                    Spacer()
+                    Text(kind == .continental ? "Participation \(Fmt.money(3_000_000)) • \(Fmt.money(2_000_000)) × round per win • winners \(Fmt.money(15_000_000))" : "Prize money grows each round • winners \(Fmt.money(2_500_000))").font(.caption).foregroundStyle(.secondary)
+                }
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(1...st.totalRounds, id: \.self) { r in
+                            let rt = ties.filter { $0.round == r }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(CupEngine.roundName(r, total: st.totalRounds)).font(.caption.bold()).foregroundStyle(.secondary)
+                                Text(Fmt.date(st.roundDates[r - 1])).font(.caption2).foregroundStyle(.tertiary)
+                                if rt.isEmpty { Text("Draw after the previous round").font(.caption).foregroundStyle(.tertiary) }
+                                ForEach(rt) { f in tie(w, f) }
+                            }.frame(width: 196, alignment: .topLeading)
+                        }
+                    }.padding(.bottom, 6)
+                }
+            }.padding(12).background(Color.primary.opacity(0.03)).clipShape(RoundedRectangle(cornerRadius: 8))
+        } else { EmptyNote(text: "Not running this season.") }
+    }
+
+    static func code(_ country: String) -> String {
+        let m = ["England": "ENG", "Spain": "ESP", "Germany": "GER", "Italy": "ITA", "France": "FRA", "Netherlands": "NED", "Portugal": "POR", "Scotland": "SCO",
+                 "Belgium": "BEL", "Turkey": "TUR", "Austria": "AUT", "Switzerland": "SUI", "Greece": "GRE", "Denmark": "DEN", "Czech Republic": "CZE",
+                 "Croatia": "CRO", "Poland": "POL", "Norway": "NOR", "Sweden": "SWE"]
+        return m[country] ?? String(country.prefix(3)).uppercased()
+    }
+
+    func tie(_ w: World, _ f: Fixture) -> some View {
+        let win = CupEngine.winner(of: f)
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach([f.home, f.away], id: \.self) { id in
+                HStack(spacing: 6) {
+                    if let c = w.clubs[id] { CrestView(club: c, size: 14) }
+                    Text(w.clubName(id)).lineLimit(1).fontWeight(win == id ? .bold : .regular).foregroundStyle(win != nil && win != id ? .secondary : .primary)
+                    if kind == .continental, let c = w.clubs[id]?.country { Text(Self.code(c)).font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary) }
+                    Spacer()
+                    if f.played { Text("\(id == f.home ? f.hg : f.ag)").font(.callout.monospacedDigit().bold()) }
+                }
+            }
+            if f.played && f.hg == f.ag, let p = f.pensWinner { Text("\(w.clubShort(p)) win on penalties").font(.caption2).foregroundStyle(.secondary) }
+        }
+        .padding(6).background((f.involves(w.userClubId) ? Theme.accent.opacity(0.14) : Color.primary.opacity(0.04))).clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -74,7 +137,10 @@ struct FixturesView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack { ScreenHeader(title: "Fixtures & Results"); Spacer()
                 Picker("", selection: $mode) { Text("My fixtures").tag(0); Text("All matches").tag(1) }.pickerStyle(.segmented).frame(width: 220)
-                if mode == 1 { Picker("", selection: $div) { Text("Div 1").tag(1); Text("Div 2").tag(2); Text("Cup").tag(9) }.pickerStyle(.segmented).frame(width: 190); Stepper(div == 9 ? CupEngine.roundName(min(round, w.cup?.totalRounds ?? 1), total: w.cup?.totalRounds ?? 1) : "Round \(round)", value: $round, in: 1...max(1, div == 9 ? (w.cup?.totalRounds ?? 1) : (w.clubsPerDivision - 1) * 2)).frame(width: 190) } }
+                if mode == 1 {
+                    let cupRounds = CupKind(code: div).flatMap { CupEngine.state(w, $0)?.totalRounds }
+                    Picker("", selection: $div) { Text("Div 1").tag(1); Text("Div 2").tag(2); Text("Cup").tag(9); if w.continental != nil { Text("Champions Cup").tag(8) } }.pickerStyle(.segmented).frame(width: w.continental != nil ? 320 : 190)
+                    Stepper(cupRounds.map { CupEngine.roundName(min(round, $0), total: $0) } ?? "Round \(round)", value: $round, in: 1...max(1, cupRounds ?? (w.clubsPerDivision - 1) * 2)).frame(width: 190) } }
             if mode == 0 {
                 Panel(title: "Key dates", icon: "calendar.badge.clock") {
                     ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) {
@@ -92,8 +158,11 @@ struct FixturesView: View {
                     Text(w.clubName(f.home)).frame(maxWidth: .infinity, alignment: .trailing).fontWeight(f.home == w.userClubId ? .bold : .regular)
                     Text(f.played ? "\(f.hg) - \(f.ag)" : "v").font(.callout.bold().monospacedDigit()).frame(width: 60)
                     Text(w.clubName(f.away)).frame(maxWidth: .infinity, alignment: .leading).fontWeight(f.away == w.userClubId ? .bold : .regular)
-                    if f.isFriendly { Pill(text: "FRIENDLY") } else if f.isCup { Pill(text: "CUP R\(f.round)") } else { Text("R\(f.round)").font(.caption).foregroundStyle(.secondary).frame(width: 30) }
-                    if w.isDerby(f.home, f.away) { Pill(text: "DERBY") }
+                    // fixed-width tag column so the club names line up on every row
+                    HStack(spacing: 4) {
+                        if w.isDerby(f.home, f.away) { Pill(text: "DERBY", color: Theme.bad) }
+                        if f.isFriendly { Pill(text: "FRIENDLY") } else if f.isCup { Pill(text: (f.isContinental ? "CC " : "") + CupEngine.roundName(w, f).uppercased(), color: f.isContinental ? Theme.accent : Theme.warn) } else { Text("R\(f.round)").font(.caption).foregroundStyle(.secondary).frame(width: 30, alignment: .trailing) }
+                    }.frame(width: 150, alignment: .trailing)
                     if f.played, w.report(for: f.id) != nil { Button("Report") { report = f.id }.buttonStyle(.link) } else { Spacer().frame(width: 50) }
                 }.padding(.vertical, 1).listRowBackground(f.involves(w.userClubId) ? Theme.accent.opacity(0.1) : Color.clear)
             }

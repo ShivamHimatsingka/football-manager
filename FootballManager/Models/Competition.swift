@@ -14,7 +14,8 @@ struct Fixture: Codable, Identifiable {
     var attendance = 0
     var pensWinner: Int? = nil     // cup ties level after extra time
     var isFriendly: Bool { division == 0 }
-    var isCup: Bool { division == 9 }
+    var isCup: Bool { division == 9 || division == 8 }
+    var isContinental: Bool { division == 8 }
     var isLeague: Bool { division == 1 || division == 2 }
     func involves(_ c: Int) -> Bool { home == c || away == c }
     func result(for c: Int) -> String {

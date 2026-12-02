@@ -41,7 +41,7 @@ struct TransfersView: View {
             if expiry == 1 && p.contractEnd < w.season + 1 { continue }
             if !search.isEmpty && !p.name.localizedCaseInsensitiveContains(search) { continue }
             if p.level == .youth && p.clubId >= 0 && age < 17 { }
-            out.append(MarketRow(id: p.id, p: p, age: age, club: w.clubName(p.clubId), ovr: ovr, pot: ScoutingEngine.fuzz(p.potential, accuracy: acc, id: p.id, salt: 2)))
+            out.append(MarketRow(id: p.id, p: p, age: age, club: w.clubName(p.clubId), ovr: ovr, pot: ScoutingEngine.fuzzPotential(p, accuracy: acc)))
         }
         return Array(out.sorted(using: sort).prefix(400))
     }
@@ -87,7 +87,7 @@ struct TransfersView: View {
                 TableColumn("POT", value: \.pot) { r in RatingBadge(value: r.pot) }.width(42)
                 TableColumn("Value", value: \.valueKey) { r in Text(Fmt.money(r.p.value)).monospacedDigit() }.width(70)
                 TableColumn("Wage", value: \.wageKey) { r in Text(Fmt.money(r.p.wage)).monospacedDigit().foregroundStyle(.secondary) }.width(60)
-                TableColumn("Ends", value: \.endKey) { r in Text("\(r.p.contractEnd)").monospacedDigit() }.width(44)
+                TableColumn("Ends", value: \.endKey) { r in Text(String(r.p.contractEnd)).monospacedDigit() }.width(44)
             }
             HStack {
                 if let s = selected, w.players[s] != nil {
@@ -250,7 +250,7 @@ struct RenewalSheet: View {
         if let p = w.players[playerId] {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Contract talks: \(p.name)").font(.title2.bold())
-                Text("Current deal: \(Fmt.wage(p.wage)) until June \(p.contractEnd). Expected: \(Fmt.wage(Economy.demandedWage(p, club: w.userClub, date: w.date))).").font(.callout).foregroundStyle(.secondary)
+                Text("Current deal: \(Fmt.wage(p.wage)) until June \(String(p.contractEnd)). Expected: \(Fmt.wage(Economy.demandedWage(p, club: w.userClub, date: w.date))).").font(.callout).foregroundStyle(.secondary)
                 MoneyField(title: "Weekly wage", value: $wage)
                 Stepper("New length: \(years) years", value: $years, in: 1...5)
                 MoneyField(title: "Loyalty bonus", value: $bonus)
@@ -338,7 +338,7 @@ struct StaffView: View {
             HStack(spacing: 4) { Text("Ability").font(.caption); MeterBar(value: Double(s.ability) / 20, color: Theme.ratingColor(s.ability * 5)).frame(width: 70); Text("\(s.ability)").font(.caption.monospacedDigit()) }
             Text("Rep \(s.reputation)").font(.caption).foregroundStyle(.secondary).frame(width: 56)
             Text(Fmt.wage(s.wage)).font(.caption.monospacedDigit()).frame(width: 90)
-            if !hire { Text("to \(s.contractEnd)").font(.caption).foregroundStyle(.secondary) }
+            if !hire { Text("to \(String(s.contractEnd))").font(.caption).foregroundStyle(.secondary) }
             Spacer()
             if hire { Button("Hire") { if let e = store.mutateReturning({ TransferEngine.hireStaff(&$0, staffId: s.id, wage: Int(Double(s.wage) * 1.0), years: 2) }) { store.say(e) } else { store.say("\(s.name) hired.") } } }
             else {

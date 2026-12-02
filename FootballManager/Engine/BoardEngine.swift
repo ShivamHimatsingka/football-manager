@@ -31,6 +31,12 @@ enum BoardEngine {
             if r <= ps { add(.promotion, ps, "Win promotion to the \(w.leagueName(1))") }
             else { let t = max(ps + 1, r - amb); add(.leaguePosition, t, "Finish in the top \(t) of the \(w.leagueName(2))") }
         }
+        // Champions Cup clubs get a target for the run (rounds: 1 = round of 32 … 5 = final)
+        let inCC = w.continental?.season == w.season ? (w.continental?.entrants?.contains(clubId) ?? false) : (w.lastTopFour?.contains(clubId) ?? false)
+        if inCC && c.division == 1 {
+            let t = r == 1 ? 4 : (r <= 3 ? 3 : 2)
+            add(.continental, t, "Reach the \(CupEngine.continentalName) \(CupEngine.roundName(t, total: 5).lowercased())", imp: false)
+        }
         add(.wageBudget, 0, "Keep the wage bill within the board's budget", imp: false)
         w.clubs[clubId]!.board.objectives = objs
     }
@@ -45,11 +51,19 @@ enum BoardEngine {
         case .wageBudget: return w.wageBill(clubId) <= Int(Double(w.club(clubId).wageBudget) * 1.05)
         case .profit: return w.club(clubId).balance >= w.club(clubId).seasonStartBalance
         case .youth: return true
+        case .continental: return continentalRoundReached(w, clubId) >= o.target
         }
     }
 
+    /// Furthest Champions Cup round the club has reached this season (6 = won it).
+    static func continentalRoundReached(_ w: World, _ clubId: Int) -> Int {
+        if w.continental?.winner == clubId { return 6 }
+        return w.fixtures.filter { $0.isContinental && $0.involves(clubId) }.map { $0.round }.max() ?? 0
+    }
+
     static func afterUserMatch(_ w: inout World, _ f: Fixture) {
-        guard f.isLeague else { return }
+        guard f.isLeague || f.isCup else { return }
+        let weight = f.isLeague ? 1.0 : (f.isContinental ? 0.8 : 0.5)
         let uid = w.userClubId
         let uh = f.home == uid
         let gf = uh ? f.hg : f.ag, ga = uh ? f.ag : f.hg
@@ -60,6 +74,7 @@ enum BoardEngine {
         else if gf == ga { d = strDiff > 3 ? 0.4 : (strDiff < -3 ? -0.7 : -0.1) }
         else { d = -1.6 - max(0, -strDiff) * 0.08 + (strDiff > 5 ? 0.7 : 0) }
         if d < 0 { d /= w.difficulty.boardPatience * (0.7 + Double(w.club(uid).board.patience) / 100) }
+        d *= weight
         w.clubs[uid]!.board.confidence = clamp(w.club(uid).board.confidence + d, 0, 100)
         w.clubs[uid]!.board.fanMood = clamp(w.club(uid).board.fanMood + d * 1.2, 0, 100)
     }
